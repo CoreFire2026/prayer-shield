@@ -211,6 +211,8 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
+  async ping() { return { ok: true, version: "2026-12-16 github" }; },
+
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
     const [m] = await sql`select key, name, email from members where email = ${email} and left_at is null`;
