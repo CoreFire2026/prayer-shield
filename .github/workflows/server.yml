@@ -26,7 +26,7 @@ jobs:
           if grep -q '^server/supabase/functions/' changed.txt || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "fn=1" >> $GITHUB_OUTPUT; fi
       - uses: supabase/setup-cli@v1
         if: steps.ch.outputs.fn == '1'
-        with: { version: latest }
+        with: { version: 3.6.0 }
       - name: Update the server code
         if: steps.ch.outputs.fn == '1'
         working-directory: server

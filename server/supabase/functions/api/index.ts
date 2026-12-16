@@ -1,3 +1,4 @@
+// CoreFire Prayer Shield server (updated automatically from GitHub)
 // CoreFire Prayer Shield: the app's one server function.
 // Every page of the app talks to this function. It reads and writes the database,
 // sends the emails through Brevo, and runs the scheduled jobs.
