@@ -109,7 +109,7 @@ if (location.search) history.replaceState(null, '', location.pathname);
 let key = store.get('ps_key');
 
 let data = null, current = null;
-let storyOrder = 'imp', listOrder = 'imp';   // each box keeps its own choice; Most important to start
+let storyOrder = 'imp', listOrder = 'top';   // each box keeps its own choice; the progress box starts with Coach Ty's Top 5
 let backTo = null;                           // where the top Back button goes
 
 // ---------- counting a prayer: only when a real person has it on screen
@@ -155,7 +155,13 @@ function renderMember(){
   $('#storyCard').querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const y = window.scrollY; storyOrder = b.dataset.o; renderMember(); window.scrollTo(0, y); });
   $('#storyCard').querySelectorAll('[data-e]').forEach(b => b.onclick = () => entryView(Number(b.dataset.e)));
   $('#storyCard').querySelectorAll('[data-all]').forEach(b => b.onclick = () => fullList(null));
-  const others = PS.sortBy(ps.filter(x => x.id !== p.id), listOrder);
+  // To start: the Top 5 that Coach Ty picked (spots 1 to 5), with the newest requests filling any empty spots.
+  // After a Prayer Partner taps Oldest, Newest or Most important, the list follows that choice.
+  let others;
+  if (listOrder === 'top'){
+    const top = ps.filter(x => x.top_spot).sort((a,b) => a.top_spot - b.top_spot);
+    others = [...top, ...PS.sortBy(ps.filter(x => !x.top_spot && x.id !== p.id), 'new')];
+  } else others = PS.sortBy(ps.filter(x => x.id !== p.id), listOrder);
   $('#progressCard').classList.toggle('hide', !others.length);
   $('#progressCard').innerHTML = `<h3>Prayer requests and progress</h3>${PS.chips(listOrder, 'data-lo')}<ul class="pl">${others.slice(0, 5).map(PS.plItem).join('')}</ul>
     <button class="sec" id="allPr" style="width:100%">See all ${ps.length} prayer requests</button>`;
@@ -178,8 +184,9 @@ function fullList(fromEid){
   PS.wireMore($('#pageBody'));
 }
 function allPrayers(){
-  const list = PS.sortBy(data.prayers, listOrder);
-  showPage(`<h2>All prayer requests</h2>${PS.chips(listOrder, 'data-lo')}<p class="small muted" style="margin:0">${list.length} prayer requests (${PS.ORDNAME[listOrder]})</p><ul class="pl">${list.map(PS.plItem).join('')}</ul>`, false);
+  const ord = listOrder === 'top' ? 'new' : listOrder;   // the full list has no Top 5 order; show newest first
+  const list = PS.sortBy(data.prayers, ord);
+  showPage(`<h2>All prayer requests</h2>${PS.chips(ord, 'data-lo')}<p class="small muted" style="margin:0">${list.length} prayer requests (${PS.ORDNAME[ord]})</p><ul class="pl">${list.map(PS.plItem).join('')}</ul>`, false);
   backTo = null;
   $('#pageBody').querySelectorAll('.pl button').forEach(b => b.onclick = () => openPrayer(b.dataset.id));
   $('#pageBody').querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { listOrder = b.dataset.lo; allPrayers(); });
@@ -267,7 +274,8 @@ function mpView(id){
     <div class="rankbox"><strong>Importance: ${p.imp} of 10</strong>${PS.rankRow(p.imp, 'data-pr')}
       ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${r.imp} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}</div>
     <div style="margin-top:14px">${PS.storyHTML(p, mpStory, true)}</div>
-    <button class="sec" id="mpBack" style="width:100%;margin-top:14px">← All my prayers</button>`, true);
+    <button class="sec" id="mpEdit" style="width:100%;margin-top:14px">✎ Edit this prayer</button>
+    <button class="sec" id="mpBack" style="width:100%;margin-top:10px">← All my prayers</button>`, true);
   backTo = mpList;
   const root = $('#pageBody');
   root.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { await api('my_rank', {key, id, imp:b.dataset.pr}); await mpLoad(); mpView(id); });
@@ -276,15 +284,36 @@ function mpView(id){
   root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => mpAdd(id));
   root.querySelectorAll('[data-all]').forEach(b => b.onclick = () => mpFull(id, null));
   $('#mpBack').onclick = mpList;
+  $('#mpEdit').onclick = () => mpEdit(id);
+}
+function mpEdit(id){
+  const p = mpFind(id);
+  showPage(`<h2>Edit this prayer</h2>
+    <label for="meText">Your prayer request</label><textarea id="meText">${esc(p.request)}</textarea>
+    <div class="row" style="margin-top:16px"><button class="pri" id="meSave">Save changes</button><button class="sec" id="meCancel">Cancel</button></div><div id="meErr"></div>
+    <button class="sec" id="meDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this prayer</button>`, true);
+  backTo = () => mpView(id);
+  $('#meCancel').onclick = () => mpView(id);
+  $('#meSave').onclick = async () => {
+    $('#meSave').disabled = true;
+    try { await api('my_edit', {key, id, request:$('#meText').value}); await mpLoad(); mpView(id); }
+    catch(e){ $('#meErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#meSave').disabled = false; }
+  };
+  $('#meDel').onclick = async () => {
+    if (!$('#meDel').dataset.sure){ $('#meDel').dataset.sure = 1; $('#meDel').textContent = 'Tap again to delete this prayer and its entries'; return; }
+    try { await api('my_delete', {key, id}); mpList(); } catch(e){ $('#meErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
 }
 function mpEntry(id, eid){
   const p = mpFind(id), e = p.entries.find(x => x.id === eid);
   const list = PS.sortBy(p.entries, mpStory), i = list.indexOf(e), prev = list[i-1], next = list[i+1];
   showPage(`<p class="small muted" style="margin:0">Entry ${i+1} of ${list.length} (${PS.ORDNAME[mpStory]})</p><p class="req">${esc(p.request)}</p>
     ${PS.entryBlock(e, true, true, false, true)}
-    <div class="navrow">${prev ? `<button class="sec" data-go="${prev.id}">← Previous</button>` : ''}${next ? `<button class="sec" data-go="${next.id}">Next →</button>` : ''}<button class="sec" data-full="1">Full list</button></div>`, true);
+    <div class="navrow">${prev ? `<button class="sec" data-go="${prev.id}">← Previous</button>` : ''}${next ? `<button class="sec" data-go="${next.id}">Next →</button>` : ''}<button class="sec" data-full="1">Full list</button></div>
+    <button class="sec" id="meEntryEdit" style="width:100%;margin-top:10px">✎ Edit this entry</button>`, true);
   backTo = () => mpView(id);
   const root = $('#pageBody');
+  $('#meEntryEdit').onclick = () => mpAdd(id, e);
   root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => mpEntry(id, Number(b.dataset.go)));
   root.querySelector('[data-full]').onclick = () => mpFull(id, eid);
   root.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await api('my_entry_rank', {key, id:eid, imp:b.dataset.r}); await mpLoad(); mpEntry(id, eid); });
@@ -296,22 +325,30 @@ function mpFull(id, fromEid){
   $('#pageBody').querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
   PS.wireMore($('#pageBody'));
 }
-function mpAdd(id){
+function mpAdd(id, e){   // with an entry: edit it; without: add a new one
   const p = mpFind(id), today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0,10);
-  showPage(`<h2>Add an entry</h2><p class="req" style="font-size:18px">${esc(p.request)}</p>
-    <label for="maDate">When did this happen?</label><input id="maDate" type="date" value="${today}" max="${today}">
-    <label for="maWhat">What happened?</label><textarea id="maWhat" placeholder="Example: The doctor called with good news."></textarea>
-    <label>How important is this moment? (1 to 10)</label>${PS.rankRow(5, 'data-ar')}
+  showPage(`<h2>${e ? 'Edit this entry' : 'Add an entry'}</h2><p class="req" style="font-size:18px">${esc(p.request)}</p>
+    <label for="maDate">When did this happen?</label><input id="maDate" type="date" value="${e ? esc(String(e.happened_on).slice(0,10)) : today}" max="${today}">
+    <label for="maWhat">What happened?</label><textarea id="maWhat" placeholder="Example: The doctor called with good news.">${e ? esc(e.what) : ''}</textarea>
+    ${e ? '' : `<label>How important is this moment? (1 to 10)</label>${PS.rankRow(5, 'data-ar')}`}
     <label for="maKind">Kind of moment</label><select id="maKind"><option value="hard">🛡️ A hard moment</option><option value="good">🔥 Good news</option><option value="note" selected>📌 Update</option></select>
     <label for="maSt">Prayer label after this entry</label><select id="maSt"><option value="same">Keep the same (${p.status ? PS.STATUS[p.status] : 'no label'})</option><option value="answered">Answered (green)</option><option value="differently">Answered Differently (red)</option><option value="progress">In Progress (yellow)</option><option value="">No label</option></select>
-    <div class="row" style="margin-top:18px"><button class="pri" id="maSave">Save this entry</button><button class="sec" id="maCancel">Cancel</button></div><div id="maErr"></div>`, true);
-  backTo = () => mpView(id);
+    <div class="row" style="margin-top:18px"><button class="pri" id="maSave">${e ? 'Save changes' : 'Save this entry'}</button><button class="sec" id="maCancel">Cancel</button></div><div id="maErr"></div>
+    ${e ? '<button class="sec" id="maDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this entry</button>' : ''}`, true);
+  backTo = () => e ? mpEntry(id, e.id) : mpView(id);
+  if (e){
+    $('#maKind').value = e.kind; $('#maSt').value = e.status ?? 'same';
+    $('#maDel').onclick = async () => {
+      if (!$('#maDel').dataset.sure){ $('#maDel').dataset.sure = 1; $('#maDel').textContent = 'Tap again to delete this entry'; return; }
+      try { await api('my_entry_delete', {key, id:e.id}); await mpLoad(); mpView(id); } catch(x){ $('#maErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+    };
+  }
   let imp = 5;
   $('#pageBody').querySelectorAll('[data-ar]').forEach(b => b.onclick = () => { imp = Number(b.dataset.ar); $('#pageBody').querySelectorAll('[data-ar]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-  $('#maCancel').onclick = () => mpView(id);
+  $('#maCancel').onclick = () => e ? mpEntry(id, e.id) : mpView(id);
   $('#maSave').onclick = async () => {
     $('#maSave').disabled = true;
-    try { await api('my_entry_add', {key, prayer:id, happened_on:$('#maDate').value, what:$('#maWhat').value, imp, kind:$('#maKind').value, status:$('#maSt').value}); await mpLoad(); mpView(id); }
+    try { await api(e ? 'my_entry_edit' : 'my_entry_add', {key, id:e?.id, prayer:id, happened_on:$('#maDate').value, what:$('#maWhat').value, imp, kind:$('#maKind').value, status:$('#maSt').value}); await mpLoad(); mpView(id); }
     catch(e){ $('#maErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#maSave').disabled = false; }
   };
 }
