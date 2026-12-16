@@ -124,6 +124,17 @@ const short = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1).trim() + 
 const LABEL = sql`coalesce((select e.status from entries e where e.prayer_id = p.id and e.status <> 'same'
   order by e.happened_on desc, e.id desc limit 1), p.status)`;
 const LABELS = ["", "answered", "progress", "differently"];
+
+// Shared checks for an entry that is added or edited.
+const entryFields = (b: any) => {
+  const what = cleanText(b.what, 6000);
+  if (!what) throw new Oops("Please write what happened.");
+  const day = clean(b.happened_on, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(Date.parse(day))) throw new Oops("Please check the date.");
+  const kind = ["good", "note", "hard"].includes(String(b.kind)) ? String(b.kind) : "note";
+  const status = ["same", ...LABELS].includes(String(b.status ?? "same")) ? String(b.status ?? "same") : "same";
+  return { what, day, kind, status };
+};
 // My Prayers, with their entries, for one person (or for everyone, on the admin side).
 // deno-lint-ignore no-explicit-any
 const myPrayers = (where: any) => sql`select p.id, p.request, p.imp, p.rank_log, p.created_at as sent_at, m.name,
@@ -212,7 +223,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-16 top5" }; },
+  async ping() { return { ok: true, version: "2026-12-16 edit" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -375,6 +386,36 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { ok: true };
   },
 
+  // Editing and removing your own prayers and entries.
+  async my_edit(b) {
+    const m = await memberByKey(b.key);
+    const request = cleanText(b.request, 3000);
+    if (!request) throw new Oops("Please type your prayer request.");
+    await sql`update my_prayers set request = ${request} where id = ${Number(b.id)} and member_id = ${m.id}`;
+    return { ok: true };
+  },
+
+  async my_delete(b) {
+    const m = await memberByKey(b.key);
+    const [p] = await sql`select id from my_prayers where id = ${Number(b.id)} and member_id = ${m.id}`;
+    if (p) { await sql`delete from my_entries where my_prayer_id = ${p.id}`; await sql`delete from my_prayers where id = ${p.id}`; }
+    return { ok: true };
+  },
+
+  async my_entry_edit(b) {
+    const m = await memberByKey(b.key);
+    const f = entryFields(b);
+    await sql`update my_entries e set happened_on = ${f.day}, what = ${f.what}, kind = ${f.kind}, status = ${f.status}
+      from my_prayers p where e.id = ${Number(b.id)} and p.id = e.my_prayer_id and p.member_id = ${m.id}`;
+    return { ok: true };
+  },
+
+  async my_entry_delete(b) {
+    const m = await memberByKey(b.key);
+    await sql`delete from my_entries e using my_prayers p where e.id = ${Number(b.id)} and p.id = e.my_prayer_id and p.member_id = ${m.id}`;
+    return { ok: true };
+  },
+
   async my_entry_rank(b) {
     const m = await memberByKey(b.key);
     const n = imp10(b.imp);
@@ -533,6 +574,31 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
       values (${pid}, ${day}, ${what}, ${imp10(b.imp)}, ${kind}, ${status}, ${clean(b.who, 200)}, ${clean(b.place, 120)}, ${clean(b.value, 40)}, ${b.share !== false})
       returning id`;
     return { id: e.id };
+  },
+
+  // Coach Ty can fix a prayer's words. Emails already sent stay as they were; the app shows the new words.
+  async admin_prayer_edit(b) {
+    await requireAdmin(b.token);
+    const request = cleanText(b.request, 3000);
+    if (!request) throw new Oops("Part 3, the specific request, cannot be empty.");
+    await sql`update prayers set thanks = ${cleanText(b.thanks, 3000)}, protection = ${cleanText(b.protection, 3000)},
+      request = ${request}, verse = ${cleanText(b.verse, 600)} where id = ${Number(b.id)}`;
+    return { ok: true };
+  },
+
+  async admin_entry_edit(b) {
+    await requireAdmin(b.token);
+    const f = entryFields(b);
+    await sql`update entries set happened_on = ${f.day}, what = ${f.what}, kind = ${f.kind}, status = ${f.status},
+      who = ${clean(b.who, 200)}, place = ${clean(b.place, 120)}, value = ${clean(b.value, 40)}, share = ${b.share !== false}
+      where id = ${Number(b.id)}`;
+    return { ok: true };
+  },
+
+  async admin_entry_delete(b) {
+    await requireAdmin(b.token);
+    await sql`delete from entries where id = ${Number(b.id)}`;
+    return { ok: true };
   },
 
   async admin_entry_rank(b) {
