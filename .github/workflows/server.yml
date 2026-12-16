@@ -34,7 +34,7 @@ jobs:
           mkdir -p sql/results
           set +e
           supabase --version > sql/results/deploy-log.txt 2>&1
-          supabase functions deploy api --project-ref "$PROJECT" --no-verify-jwt --use-api >> sql/results/deploy-log.txt 2>&1
+          supabase functions deploy api --remote="$PROJECT" --no-verify-jwt --use-api --yes >> sql/results/deploy-log.txt 2>&1
           code=$?
           echo "exit $code" >> sql/results/deploy-log.txt
           git config user.name "github-actions"; git config user.email "actions@github.com"
