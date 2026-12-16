@@ -195,3 +195,7 @@ create table if not exists feedback (
   created_at timestamptz not null default now()
 );
 alter table feedback enable row level security;
+
+-- Added December 16, 2026: admin-chosen Top 5 prayer requests.
+alter table prayers add column if not exists top_spot smallint check (top_spot between 1 and 5);
+create unique index if not exists prayers_top_spot_one on prayers (top_spot) where top_spot is not null;

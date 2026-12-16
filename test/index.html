@@ -109,7 +109,7 @@ if (location.search) history.replaceState(null, '', location.pathname);
 let key = store.get('ps_key');
 
 let data = null, current = null;
-let storyOrder = 'imp', listOrder = 'imp';   // each box keeps its own choice; Most important to start
+let storyOrder = 'imp', listOrder = 'top';   // each box keeps its own choice; the progress box starts with Coach Ty's Top 5
 let backTo = null;                           // where the top Back button goes
 
 // ---------- counting a prayer: only when a real person has it on screen
@@ -155,7 +155,13 @@ function renderMember(){
   $('#storyCard').querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const y = window.scrollY; storyOrder = b.dataset.o; renderMember(); window.scrollTo(0, y); });
   $('#storyCard').querySelectorAll('[data-e]').forEach(b => b.onclick = () => entryView(Number(b.dataset.e)));
   $('#storyCard').querySelectorAll('[data-all]').forEach(b => b.onclick = () => fullList(null));
-  const others = PS.sortBy(ps.filter(x => x.id !== p.id), listOrder);
+  // To start: the Top 5 that Coach Ty picked (spots 1 to 5), with the newest requests filling any empty spots.
+  // After a Prayer Partner taps Oldest, Newest or Most important, the list follows that choice.
+  let others;
+  if (listOrder === 'top'){
+    const top = ps.filter(x => x.top_spot).sort((a,b) => a.top_spot - b.top_spot);
+    others = [...top, ...PS.sortBy(ps.filter(x => !x.top_spot && x.id !== p.id), 'new')];
+  } else others = PS.sortBy(ps.filter(x => x.id !== p.id), listOrder);
   $('#progressCard').classList.toggle('hide', !others.length);
   $('#progressCard').innerHTML = `<h3>Prayer requests and progress</h3>${PS.chips(listOrder, 'data-lo')}<ul class="pl">${others.slice(0, 5).map(PS.plItem).join('')}</ul>
     <button class="sec" id="allPr" style="width:100%">See all ${ps.length} prayer requests</button>`;
@@ -178,8 +184,9 @@ function fullList(fromEid){
   PS.wireMore($('#pageBody'));
 }
 function allPrayers(){
-  const list = PS.sortBy(data.prayers, listOrder);
-  showPage(`<h2>All prayer requests</h2>${PS.chips(listOrder, 'data-lo')}<p class="small muted" style="margin:0">${list.length} prayer requests (${PS.ORDNAME[listOrder]})</p><ul class="pl">${list.map(PS.plItem).join('')}</ul>`, false);
+  const ord = listOrder === 'top' ? 'new' : listOrder;   // the full list has no Top 5 order; show newest first
+  const list = PS.sortBy(data.prayers, ord);
+  showPage(`<h2>All prayer requests</h2>${PS.chips(ord, 'data-lo')}<p class="small muted" style="margin:0">${list.length} prayer requests (${PS.ORDNAME[ord]})</p><ul class="pl">${list.map(PS.plItem).join('')}</ul>`, false);
   backTo = null;
   $('#pageBody').querySelectorAll('.pl button').forEach(b => b.onclick = () => openPrayer(b.dataset.id));
   $('#pageBody').querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { listOrder = b.dataset.lo; allPrayers(); });

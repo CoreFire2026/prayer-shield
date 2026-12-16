@@ -216,11 +216,16 @@ const A = {
     const {prayers} = await api('admin_prayers');
     if (!prayers.length) return page('<h2>Prayer Requests</h2><p>Your prayer requests appear here after the first prayer is sent.</p>');
     prayers.forEach(p => { p.date = new Date(p.sent_at); p.entries = {length: p.entries}; });
-    const tens = prayers.filter(p => p.imp === 10).length;
-    page(`<h2>Prayer Requests</h2><p class="muted">Tap a request to change its importance (1 to 10), add entries, or see how many prayed. Ranked 10 now: ${tens}.</p>
+    const top = prayers.filter(p => p.top_spot).sort((a,b) => a.top_spot - b.top_spot);
+    page(`<h2>Prayer Requests</h2><p class="muted">Tap a request to choose its Top 5 spot, change its importance (1 to 10), add entries, or see how many prayed.</p>
+      <div class="rankbox"><strong>Your Top 5</strong>
+        <p class="small muted" style="margin:2px 0 8px">Listed first, in this order, when Prayer Partners open the app. Open a prayer request to give it a spot.</p>
+        ${[1,2,3,4,5].map(n => { const t = top.find(x => x.top_spot === n);
+          return `<p style="margin:4px 0"><b>${n}.</b> ${t ? `<a href="#" data-top="${t.id}">${esc(PS.short(t.request, 60))}</a>` : '<span class="muted">Empty (filled by the newest request)</span>'}</p>`; }).join('')}</div>
       ${PS.chips(listOrder, 'data-ao')}<ul class="pl">${PS.sortBy(prayers, listOrder).map(PS.plItem).join('')}</ul>`);
     document.querySelectorAll('#body .pl button').forEach(b => b.onclick = () => A.request(Number(b.dataset.id)));
     document.querySelectorAll('#body [data-ao]').forEach(b => b.onclick = () => { listOrder = b.dataset.ao; A.requests(); });
+    document.querySelectorAll('#body [data-top]').forEach(a => a.onclick = e => { e.preventDefault(); A.request(Number(a.dataset.top)); });
   },
   async request(id){
     const r = await api('admin_prayer', {id});
@@ -235,15 +240,19 @@ const A = {
            <input id="agPick" type="datetime-local" class="hide" style="margin-top:8px">
            <button class="sec" id="agGo" style="width:100%;margin-top:8px">↻ Send this prayer again</button>`}
         <div id="agOut"></div></div>
+      <div class="rankbox"><strong>Top 5 spot: ${r.prayer.top_spot ? r.prayer.top_spot : 'none'}</strong>
+        <p class="small muted" style="margin:2px 0 8px">Your Top 5 are listed first when Prayer Partners open the app. If you pick a spot that is taken, the prayer there leaves the Top 5.</p>
+        <div class="rk" style="grid-template-columns:repeat(6,1fr)">${[['0','None'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5']].map(([v,t]) => `<button data-top="${v}" aria-pressed="${Number(v) === (r.prayer.top_spot || 0)}"${v === '0' ? ' style="font-size:15px"' : ''}>${t}</button>`).join('')}</div></div>
       <div class="rankbox"><strong>Importance of this prayer request: ${p.imp} of 10</strong>
-        <p class="small muted" style="margin:2px 0 8px">Give a 10 to the prayers you want listed first. Changes are saved with the date.</p>
+        <p class="small muted" style="margin:2px 0 8px">Changes are saved with the date.</p>
         <div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-pr="${n}" aria-pressed="${n === p.imp}">${n}</button>`).join('')}</div>
         ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(x => `${x.imp} on ${esc(PS.fmtS(x.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}
-        <p class="small muted" style="margin:6px 0 0">${r.prayer.tens} prayer requests are ranked 10.</p></div>
+</div>
       <details style="margin:10px 0"><summary>▸ Read the full prayer</summary><div class="prayer" style="border:0">${PS.prayerBody(p)}</div></details>
       <div id="storyBox">${PS.storyHTML(p, storyOrder, true)}</div>
       <button class="sec" id="rqBack" style="width:100%;margin-top:14px">← All prayer requests</button>`, true);
     document.querySelectorAll('#body [data-pr]').forEach(b => b.onclick = async () => { await api('admin_prayer_rank', {id, imp:b.dataset.pr}); A.request(id); });
+    document.querySelectorAll('#body [data-top]').forEach(b => b.onclick = async () => { await api('admin_prayer_top', {id, spot:b.dataset.top}); A.request(id); });
     // Send the same prayer again: one prayer request, a new count for each sending.
     if ($('#agCancel')) $('#agCancel').onclick = async () => { await api('admin_resend_cancel', {id:r.pending[0].id}); A.request(id); };
     if ($('#agGo')){

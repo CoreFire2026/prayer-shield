@@ -212,7 +212,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-16 github" }; },
+  async ping() { return { ok: true, version: "2026-12-16 top5" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -224,7 +224,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async me(b) {
     const m = await memberByKey(b.key);
     if (m.left_at) return { left: true, name: m.name };
-    const prayers = await sql`select p.id, p.thanks, p.protection, p.request, p.verse, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.sent_at as first_sent, p.round, p.imp, ${LABEL} as status,
+    const prayers = await sql`select p.id, p.thanks, p.protection, p.request, p.verse, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.sent_at as first_sent, p.round, p.imp, p.top_spot, ${LABEL} as status,
         (select count(*) from opens o where o.prayer_id = p.id and o.round = p.round)::int as prayed,
         exists (select 1 from opens o where o.prayer_id = p.id and o.round = p.round and o.member_id = ${m.id}) as opened,
         coalesce((select json_agg(json_build_object('id', e.id, 'happened_on', e.happened_on, 'what', e.what, 'imp', e.imp,
@@ -452,7 +452,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   // ---------- prayer requests and their stories
   async admin_prayers(b) {
     await requireAdmin(b.token);
-    return { prayers: await sql`select p.id, p.request, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.imp, ${LABEL} as status,
+    return { prayers: await sql`select p.id, p.request, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.imp, p.top_spot, ${LABEL} as status,
         (select count(*) from entries e where e.prayer_id = p.id)::int as entries
       from prayers p where p.sent_at is not null order by p.imp desc, p.sent_at desc, p.id desc` };
   },
@@ -460,7 +460,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_prayer(b) {
     await requireAdmin(b.token);
     const id = Number(b.id);
-    const [p] = await sql`select p.id, p.thanks, p.protection, p.request, p.verse, p.sent_at, p.imp, p.rank_log, ${LABEL} as status,
+    const [p] = await sql`select p.id, p.thanks, p.protection, p.request, p.verse, p.sent_at, p.imp, p.top_spot, p.rank_log, ${LABEL} as status,
         (select count(*) from prayers where imp = 10 and sent_at is not null)::int as tens
       from prayers p where p.id = ${id}`;
     if (!p) throw new Oops("That prayer was not found.");
@@ -492,6 +492,22 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_resend_cancel(b) {
     await requireAdmin(b.token);
     await sql`delete from prayer_sends where id = ${Number(b.id)} and sent_at is null`;
+    return { ok: true };
+  },
+
+  // Top 5: Coach Ty picks up to five prayer requests (spots 1 to 5) that are listed first for Prayer Partners.
+  // Putting a prayer in a spot that is taken moves the other prayer out of the Top 5.
+  async admin_prayer_top(b) {
+    await requireAdmin(b.token);
+    const id = Number(b.id), n = Number(b.spot);
+    const spot = Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
+    await sql.begin(async (t) => {
+      await t`update prayers set top_spot = null where id = ${id}`;
+      if (spot) {
+        await t`update prayers set top_spot = null where top_spot = ${spot}`;
+        await t`update prayers set top_spot = ${spot} where id = ${id} and sent_at is not null`;
+      }
+    });
     return { ok: true };
   },
 
