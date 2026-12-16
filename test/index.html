@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prayer Shield</title>
+<meta name="description" content="CoreFire Prayer Shield: the Shield Team praying for CoreFire.">
+<meta name="apple-mobile-web-app-title" content="Prayer Shield">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><img src="logo.png" alt="CoreFire Commandos logo"><div><h1 id="topTitle">Prayer Shield</h1><p id="topSub">The Shield Team · praying for CoreFire</p></div></div></header>
+
+<main class="wrap">
+  <div class="loading" id="loading">Loading…</div>
+
+  <!-- Joining -->
+  <section id="join" class="hide">
+    <form class="card" id="joinForm">
+      <p class="small muted hide" id="joinFrom"></p>
+      <p>Thank you for agreeing to pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.</p>
+      <label for="jName">First and last name</label><input id="jName" autocomplete="name" required>
+      <label for="jEmail">Email address</label><input id="jEmail" type="email" autocomplete="email" required>
+      <p class="muted" style="margin:18px 0 0">Choose any teams you would like to pray with. Each one is optional.</p>
+      <label for="jLoc">Location team</label><select id="jLoc"></select>
+      <label for="jEnt">Gospel Entertainment team</label><select id="jEnt"></select>
+      <label for="jPart">Partner team</label><select id="jPart"></select>
+      <p class="small muted">We use your name and email only to send you prayers. Your name is never shown to other Prayer Partners. No password is needed.</p>
+      <div id="joinErr"></div>
+      <button class="pri big" type="submit" id="joinBtn">Join the Shield Team</button>
+    </form>
+    <form class="card" id="resendForm">
+      <h3>Already on the Shield Team?</h3>
+      <p class="small muted">Using a new phone or computer? Type your email and we will send you your personal link.</p>
+      <label for="rEmail">Email address</label><input id="rEmail" type="email" autocomplete="email" required>
+      <button class="sec" type="submit" style="margin-top:12px">Email me my link</button>
+      <div id="resendOut"></div>
+    </form>
+  </section>
+
+  <!-- Simple message screens (welcome, left, errors) -->
+  <section id="note" class="card hide"></section>
+
+  <!-- The Prayer Partner screen -->
+  <section id="member" class="hide">
+    <div id="memberMain">
+      <article class="card prayer rb" id="prayerCard"></article>
+      <div class="card rb" id="storyCard"></div>
+      <div class="card hide" id="faithCard"></div><!-- faithfulness line: hidden for now, may return lower on the page -->
+      <div class="card" id="progressCard"></div>
+      <div class="card soon"><h3>Help us test the Bible Questions</h3>
+        <p>These twelve questions are at the heart of CoreFire. Through our entertainment entities, especially our documentaries, CoreFire can train young people in far greater numbers than any building can hold.</p>
+        <p>For decades, thousands of young people have answered these questions with pen and paper. You are the first to test them digitally. Answer a question, or leave a suggestion. Your feedback is appreciated.</p>
+        <button class="pri" id="bqOpen" style="width:100%">Open the 12 Questions</button></div>
+      <div class="grid2" style="margin-bottom:40px">
+        <button class="pri" id="mpBtn">🙏 My Prayers: try it yourself</button>
+        <button class="sec" data-page="why">Why We Pray</button>
+        <button class="sec" data-page="plan">Read the Latest Plan</button>
+        <button class="sec" data-page="bible">Bible Questions and Crew Challenges</button>
+        <button class="sec" data-page="settings">My Settings</button>
+        <button class="sec" data-page="home" id="homeBtn">📲 Add to my home screen</button>
+        <button class="sec" data-page="feedback">💬 Send us your feedback</button>
+      </div>
+    </div>
+    <div id="memberPage" class="hide">
+      <button class="sec hide" id="planFab" onclick="document.getElementById('backBtn').click()">← Back</button>
+      <button class="sec" id="backBtn" style="margin-top:16px">← Back</button>
+      <div class="card" id="pageBody"></div>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script src="story.js"></script>
+<script src="bq.js"></script>
+<script>
+{
+// Switches saved for later: turn these on when the Shield Team grows.
+const SHOW_COUNTS = false;       // public counts of how many people prayed
+const SHOW_ALERT_OFFER = false;  // the "Would you like prayers to arrive faster?" offer (planned for later)
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GROUPS = [['loc','Location team'],['ent','Gospel Entertainment team'],['part','Partner team']];
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
+
+async function api(action, data = {}){
+  const r = await fetch(window.PS_API, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({action, ...data}) });
+  const j = await r.json().catch(() => ({error:'Could not reach Prayer Shield. Please check your internet connection.'}));
+  if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+const showOnly = id => { ['loading','join','note','member'].forEach(x => $('#'+x).classList.toggle('hide', x !== id)); window.scrollTo(0,0); };
+const note = html => { $('#note').innerHTML = html; showOnly('note'); };
+
+// ---------- read the link, then tidy the address bar so the personal key is not copied by accident
+const qs = new URLSearchParams(location.search);
+if (qs.get('k')) store.set('ps_key', qs.get('k'));
+const wantPrayer = Number(qs.get('p')) || null;
+const wantLeave = qs.get('leave') === '1';
+const wantBq = Number(qs.get('bq')) || 0;   // from a reply email: open that question
+const teamSlug = qs.get('team') || '';
+if (location.search) history.replaceState(null, '', location.pathname);
+let key = store.get('ps_key');
+
+let data = null, current = null;
+let storyOrder = 'imp', listOrder = 'imp';   // each box keeps its own choice; Most important to start
+let backTo = null;                           // where the top Back button goes
+
+// ---------- counting a prayer: only when a real person has it on screen
+function recordOpen(p){
+  if (!p || p.opened) return;
+  const go = () => setTimeout(() => {
+    if (document.visibilityState !== 'visible' || current !== p) return;
+    api('open', {key, prayer:p.id}).then(() => { p.opened = true; }).catch(() => {});
+  }, 1500);
+  if (document.visibilityState === 'visible') go();
+  else document.addEventListener('visibilitychange', function v(){ if (document.visibilityState === 'visible'){ document.removeEventListener('visibilitychange', v); go(); } });
+}
+
+const showPage = (html, red) => {
+  $('#memberMain').classList.add('hide'); $('#memberPage').classList.remove('hide');
+  $('#pageBody').classList.toggle('rb', !!red); $('#pageBody').innerHTML = html; window.scrollTo(0,0);
+};
+function openPrayer(id, toStory){
+  current = data.prayers.find(x => x.id === Number(id)) || data.prayers[0];
+  backTo = null; renderMember();
+  if (toStory) $('#storyCard').scrollIntoView(); else window.scrollTo(0,0);
+}
+
+function renderMember(){
+  $('#memberMain').classList.remove('hide'); $('#memberPage').classList.add('hide');
+  const ps = data.prayers;
+  if (!ps.length){
+    $('#prayerCard').innerHTML = `<h2>Welcome, ${esc(data.name.split(' ')[0])}</h2><p>Thank you for joining the Shield Team. Your first prayer will arrive by email soon.</p>`;
+    $('#storyCard').classList.add('hide'); $('#progressCard').classList.add('hide');
+    return;
+  }
+  $('#storyCard').classList.remove('hide');
+  const p = current = ps.find(x => x.id === current?.id) || ps[0];
+  const isLatest = p.id === ps[0].id;
+  // The newest prayer shows all three parts. Older prayers show only the specific request.
+  $('#prayerCard').innerHTML = `
+    <div class="when">${esc(PS.fmt(p.date))}${isLatest ? ' · Newest prayer' : ''}${p.round > 1 ? ' · Sent again' : ''}</div>
+    ${p.status ? `<p style="margin:6px 0">${PS.badgeS(p.status)}</p>` : ''}
+    ${isLatest ? PS.prayerBody(p) : `<p class="req">${esc(p.request)}</p>`}
+    ${SHOW_COUNTS ? `<div class="thanks">You are one of ${p.prayed + (p.opened ? 0 : 1)} Prayer Partners who have prayed for this so far.</div>` : ''}`;
+  recordOpen(p);
+  $('#storyCard').innerHTML = PS.storyHTML(p, storyOrder, false);
+  $('#storyCard').querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const y = window.scrollY; storyOrder = b.dataset.o; renderMember(); window.scrollTo(0, y); });
+  $('#storyCard').querySelectorAll('[data-e]').forEach(b => b.onclick = () => entryView(Number(b.dataset.e)));
+  $('#storyCard').querySelectorAll('[data-all]').forEach(b => b.onclick = () => fullList(null));
+  const others = PS.sortBy(ps.filter(x => x.id !== p.id), listOrder);
+  $('#progressCard').classList.toggle('hide', !others.length);
+  $('#progressCard').innerHTML = `<h3>Prayer requests and progress</h3>${PS.chips(listOrder, 'data-lo')}<ul class="pl">${others.slice(0, 5).map(PS.plItem).join('')}</ul>
+    <button class="sec" id="allPr" style="width:100%">See all ${ps.length} prayer requests</button>`;
+  $('#progressCard').querySelectorAll('.pl button').forEach(b => b.onclick = () => openPrayer(b.dataset.id));
+  $('#progressCard').querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { const y = window.scrollY; listOrder = b.dataset.lo; renderMember(); window.scrollTo(0, y); });
+  $('#allPr').onclick = allPrayers;
+}
+function entryView(eid){
+  const p = current, e = p.entries.find(x => x.id === eid);
+  showPage(PS.entryHTML(p, e, storyOrder, false), true);
+  backTo = () => openPrayer(p.id, true);
+  $('#pageBody').querySelectorAll('[data-go]').forEach(b => b.onclick = () => entryView(Number(b.dataset.go)));
+  $('#pageBody').querySelector('[data-full]').onclick = () => fullList(eid);
+}
+function fullList(fromEid){
+  const p = current;
+  showPage(PS.fullHTML(p, storyOrder, false), true);
+  backTo = () => fromEid ? entryView(fromEid) : openPrayer(p.id, true);
+  $('#pageBody').querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
+  PS.wireMore($('#pageBody'));
+}
+function allPrayers(){
+  const list = PS.sortBy(data.prayers, listOrder);
+  showPage(`<h2>All prayer requests</h2>${PS.chips(listOrder, 'data-lo')}<p class="small muted" style="margin:0">${list.length} prayer requests (${PS.ORDNAME[listOrder]})</p><ul class="pl">${list.map(PS.plItem).join('')}</ul>`, false);
+  backTo = null;
+  $('#pageBody').querySelectorAll('.pl button').forEach(b => b.onclick = () => openPrayer(b.dataset.id));
+  $('#pageBody').querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { listOrder = b.dataset.lo; allPrayers(); });
+}
+
+// ---------- Bible Questions
+const {BQ, bqPill, BQ_EXAMPLES, postHTML} = BQX;
+let bqThreads = null;
+async function bqLoad(){ bqThreads = (await api('bq_me', {key})).threads; }
+const myThread = qi => bqThreads.find(t => t.qi === qi);
+const myStatus = qi => (myThread(qi)?.status) || (BQ_EXAMPLES[qi]?.status) || 'respond';
+async function bqList(){
+  showPage('<p class="muted">Loading…</p>', false);
+  try { await bqLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  backTo = null;
+  $('#pageBody').innerHTML = `<h2>The 12 Bible Questions</h2>
+    <p>Thank you for testing these questions. Tap a question to give an answer, or to leave a comment or suggestion. Your feedback is appreciated.</p>
+    <ol class="bql">${BQ.map((q, i) => `<li><button data-q="${i}"><span class="bqn">${i+1}</span><span class="bqt">${esc(q)}<br>${bqPill(myStatus(i))}</span></button></li>`).join('')}</ol>`;
+  $('#pageBody').querySelectorAll('[data-q]').forEach(b => b.onclick = () => bqView(Number(b.dataset.q)));
+}
+async function bqView(qi, msg){
+  if (!bqThreads){ showPage('<p class="muted">Loading…</p>', false); try { await bqLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; } }
+  const ex = BQ_EXAMPLES[qi], mine = myThread(qi);
+  showPage(`<p class="small muted" style="margin:0">Question ${qi+1} of 12</p>
+    <p class="req">${esc(BQ[qi])}</p><p style="margin:4px 0 0">${bqPill(myStatus(qi))}</p>
+    ${ex && !mine ? `<div class="bqex"><p class="small" style="margin:0 0 6px"><strong>Example:</strong> how one young person worked through this question.</p>${ex.posts.map(p => postHTML(p, false)).join('')}</div>` : ''}
+    ${mine ? mine.posts.map(p => postHTML(p, true)).join('') : ''}
+    <label for="bqText">${mine ? 'Add to your answer' : 'Your answer'}</label>
+    <textarea id="bqText" placeholder="Type your answer, or a comment or suggestion about this question."></textarea>
+    <div class="row" style="margin-top:10px"><button class="pri" id="bqAns">Send answer</button><button class="sec" id="bqCom">Send comment</button></div>
+    <div id="bqMsg">${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}</div>
+    <div class="navrow">${qi > 0 ? `<button class="sec" data-gq="${qi-1}">← Previous</button>` : ''}${qi < 11 ? `<button class="sec" data-gq="${qi+1}">Next →</button>` : ''}<button class="sec" id="bqAll">All questions</button></div>`, false);
+  backTo = bqList;
+  const send = async kind => {
+    const text = $('#bqText').value.trim();
+    if (!text){ $('#bqMsg').innerHTML = '<p class="err">Please type something first.</p>'; return; }
+    $('#bqAns').disabled = $('#bqCom').disabled = true;
+    try { await api('bq_post', {key, qi, kind, text}); await bqLoad();
+      bqView(qi, kind === 'answer' ? 'Thank you. Your answer was sent to a mentor.' : 'Thank you. Your comment was sent.');
+    } catch(e){ $('#bqMsg').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#bqAns').disabled = $('#bqCom').disabled = false; }
+  };
+  $('#bqAns').onclick = () => send('answer');
+  $('#bqCom').onclick = () => send('comment');
+  $('#pageBody').querySelectorAll('[data-gq]').forEach(b => b.onclick = () => bqView(Number(b.dataset.gq)));
+  $('#bqAll').onclick = bqList;
+}
+$('#bqOpen').onclick = bqList;
+
+// ---------- My Prayers: each person's own prayer requests, with the same look and buttons
+let myPs = [], mpOrder = 'imp', mpStory = 'imp';
+async function mpLoad(){ myPs = (await api('my_list', {key})).prayers.map(PS.norm); }
+const mpFind = id => myPs.find(x => x.id === id);
+async function mpList(){
+  backTo = null;
+  showPage('<p class="muted">Loading…</p>', false);
+  try { await mpLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  $('#pageBody').innerHTML = `<h2>My Prayers</h2>
+    <p>Keep your own prayer requests here, and add to each one’s story as God answers. They are not shared with other Prayer Partners. During this testing phase, Coach Ty can read them, so maybe skip anything that would make him blush! 😊</p>
+    <button class="pri" id="mpNew" style="width:100%;margin:4px 0 10px">+ New prayer</button>
+    ${myPs.length ? `${PS.chips(mpOrder, 'data-mo')}<ul class="pl">${PS.sortBy(myPs, mpOrder).map(PS.plItem).join('')}</ul>` : '<p class="muted">You have no prayers yet. Tap “New prayer” to start.</p>'}`;
+  $('#mpNew').onclick = mpNew;
+  $('#pageBody').querySelectorAll('[data-mo]').forEach(b => b.onclick = () => { mpOrder = b.dataset.mo; mpList(); });
+  $('#pageBody').querySelectorAll('.pl button').forEach(b => b.onclick = () => mpView(Number(b.dataset.id)));
+}
+function mpNew(){
+  showPage(`<h2>New prayer</h2>
+    <label for="mpText">Your prayer request</label><textarea id="mpText" placeholder="Example: Peace for my friend who just lost her job."></textarea>
+    <label>How important is it to you? (1 to 10)</label>${PS.rankRow(5, 'data-nr')}
+    <p class="small muted" style="margin:4px 0 0">You can change this any time.</p>
+    <div class="row" style="margin-top:16px"><button class="pri" id="mpSave">Save prayer</button><button class="sec" id="mpCancel">Cancel</button></div><div id="mpErr"></div>`, true);
+  backTo = mpList;
+  let imp = 5;
+  $('#pageBody').querySelectorAll('[data-nr]').forEach(b => b.onclick = () => { imp = Number(b.dataset.nr); $('#pageBody').querySelectorAll('[data-nr]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  $('#mpCancel').onclick = mpList;
+  $('#mpSave').onclick = async () => {
+    $('#mpSave').disabled = true;
+    try { const r = await api('my_add', {key, request:$('#mpText').value, imp}); await mpLoad(); mpView(r.id); }
+    catch(e){ $('#mpErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#mpSave').disabled = false; }
+  };
+}
+function mpView(id){
+  const p = mpFind(id); if (!p) return mpList();
+  showPage(`<p class="small muted" style="margin:0">${esc(PS.fmt(p.date))} · My prayer</p>
+    <p class="req">${esc(p.request)}</p>${PS.badgeS(p.status)}
+    <div class="rankbox"><strong>Importance: ${p.imp} of 10</strong>${PS.rankRow(p.imp, 'data-pr')}
+      ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${r.imp} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}</div>
+    <div style="margin-top:14px">${PS.storyHTML(p, mpStory, true)}</div>
+    <button class="sec" id="mpBack" style="width:100%;margin-top:14px">← All my prayers</button>`, true);
+  backTo = mpList;
+  const root = $('#pageBody');
+  root.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { await api('my_rank', {key, id, imp:b.dataset.pr}); await mpLoad(); mpView(id); });
+  root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { mpStory = b.dataset.o; mpView(id); });
+  root.querySelectorAll('[data-e]').forEach(b => b.onclick = () => mpEntry(id, Number(b.dataset.e)));
+  root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => mpAdd(id));
+  root.querySelectorAll('[data-all]').forEach(b => b.onclick = () => mpFull(id, null));
+  $('#mpBack').onclick = mpList;
+}
+function mpEntry(id, eid){
+  const p = mpFind(id), e = p.entries.find(x => x.id === eid);
+  const list = PS.sortBy(p.entries, mpStory), i = list.indexOf(e), prev = list[i-1], next = list[i+1];
+  showPage(`<p class="small muted" style="margin:0">Entry ${i+1} of ${list.length} (${PS.ORDNAME[mpStory]})</p><p class="req">${esc(p.request)}</p>
+    ${PS.entryBlock(e, true, true, false, true)}
+    <div class="navrow">${prev ? `<button class="sec" data-go="${prev.id}">← Previous</button>` : ''}${next ? `<button class="sec" data-go="${next.id}">Next →</button>` : ''}<button class="sec" data-full="1">Full list</button></div>`, true);
+  backTo = () => mpView(id);
+  const root = $('#pageBody');
+  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => mpEntry(id, Number(b.dataset.go)));
+  root.querySelector('[data-full]').onclick = () => mpFull(id, eid);
+  root.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await api('my_entry_rank', {key, id:eid, imp:b.dataset.r}); await mpLoad(); mpEntry(id, eid); });
+}
+function mpFull(id, fromEid){
+  const p = mpFind(id);
+  showPage(PS.fullHTML(p, mpStory, false), true);
+  backTo = () => fromEid ? mpEntry(id, fromEid) : mpView(id);
+  $('#pageBody').querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
+  PS.wireMore($('#pageBody'));
+}
+function mpAdd(id){
+  const p = mpFind(id), today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0,10);
+  showPage(`<h2>Add an entry</h2><p class="req" style="font-size:18px">${esc(p.request)}</p>
+    <label for="maDate">When did this happen?</label><input id="maDate" type="date" value="${today}" max="${today}">
+    <label for="maWhat">What happened?</label><textarea id="maWhat" placeholder="Example: The doctor called with good news."></textarea>
+    <label>How important is this moment? (1 to 10)</label>${PS.rankRow(5, 'data-ar')}
+    <label for="maKind">Kind of moment</label><select id="maKind"><option value="hard">🛡️ A hard moment</option><option value="good">🔥 Good news</option><option value="note" selected>📌 Update</option></select>
+    <label for="maSt">Prayer label after this entry</label><select id="maSt"><option value="same">Keep the same (${p.status ? PS.STATUS[p.status] : 'no label'})</option><option value="answered">Answered (green)</option><option value="differently">Answered Differently (red)</option><option value="progress">In Progress (yellow)</option><option value="">No label</option></select>
+    <div class="row" style="margin-top:18px"><button class="pri" id="maSave">Save this entry</button><button class="sec" id="maCancel">Cancel</button></div><div id="maErr"></div>`, true);
+  backTo = () => mpView(id);
+  let imp = 5;
+  $('#pageBody').querySelectorAll('[data-ar]').forEach(b => b.onclick = () => { imp = Number(b.dataset.ar); $('#pageBody').querySelectorAll('[data-ar]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  $('#maCancel').onclick = () => mpView(id);
+  $('#maSave').onclick = async () => {
+    $('#maSave').disabled = true;
+    try { await api('my_entry_add', {key, prayer:id, happened_on:$('#maDate').value, what:$('#maWhat').value, imp, kind:$('#maKind').value, status:$('#maSt').value}); await mpLoad(); mpView(id); }
+    catch(e){ $('#maErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#maSave').disabled = false; }
+  };
+}
+$('#mpBtn').onclick = mpList;
+
+// ---------- adding Prayer Shield to the home screen
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if (STANDALONE) $('#homeBtn').classList.add('hide');
+const SHARE_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="#1a73e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" fill="none" stroke="#1a73e8" stroke-width="2" stroke-linecap="round"/></svg>';
+const PLUS_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const teamSelect = (grp, sel) => '<option value="">None</option>' + data.teams.filter(t => t.grp === grp).map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+const PAGES = {
+  why: () => `<h2>Why We Pray</h2>
+    <p>I believe in the power of prayer. I have seen it work, again and again, through more than four decades of building CoreFire. And I believe it is the most important thing anyone can do for this project.</p>
+    <p>CoreFire is more than a building, a school, or a show. As young people take part in Crew Challenges, many will have the chance to work through a series of Biblical discussion questions. The first twelve questions walk through what the Bible says about being saved and going to heaven. The number of young people who could answer those questions, in cities across the country and in countries around the world, could become very large.</p>
+    <p>That is exactly why we pray. The Bible tells us that the real battle is not against people: “For we wrestle not against flesh and blood, but against principalities, against powers, against the rulers of the darkness of this world, against spiritual wickedness in high places” (Ephesians 6:12, KJV). The dark side does not want young people to hear the good news. It will not want CoreFire to succeed, and we should expect resistance.</p>
+    <p>But prayer is stronger than any resistance we will face. “The effectual fervent prayer of a righteous man availeth much” (James 5:16, KJV). When you open each prayer, you are standing with us. You are part of the wall of protection around this work and around the young people it will reach.</p>
+    <p>We will share every answered prayer and every step of progress right here, so you can see God at work through your prayers. Thank you for standing with us.</p>
+    <p><strong>Coach Ty</strong></p>`,
+  bible: () => `<h2>Bible Questions and Crew Challenges</h2>
+    <p>Crew Challenges are friendly competitions where teams of young people, called crews, work toward goals together. A sponsor provides the prize. A business, a church, a family, or an individual can fund a Crew Challenge, and the sponsor chooses what the young people will work on from an approved list, such as reading time, homework, Engineering League assignments, and discussion questions.</p>
+    <p>One of those choices is a series of online discussions based on twelve Biblical questions. For example, a church that supports missionaries in a developing country can sponsor a Crew Challenge there. Local leaders guide the crews, and each young person’s answers stay private, seen only by the leaders who work with them. Back home, the church sees the totals: how many young people took part, and how many of the twelve questions they learned to answer.</p>
+    <p>Before any of this reaches young people, the questions need to be tested by people who care about getting them right. That is you. Please pray for this part of CoreFire, and watch for your invitation to try the questions yourself.</p>`,
+  home: () => {
+    const tab = /Android/i.test(navigator.userAgent) ? 'android' : 'iphone';
+    return `<h2>Add Prayer Shield to your home screen</h2>
+    <p>You will get a CoreFire button on your phone. One tap opens your prayers, with no password needed.</p>
+    <div class="chips" role="group" aria-label="Your phone"><button class="chip" data-ph="iphone" aria-pressed="${tab==='iphone'}">iPhone</button><button class="chip" data-ph="android" aria-pressed="${tab==='android'}">Android</button></div>
+    <div id="ph-iphone" class="${tab==='iphone'?'':'hide'}">
+      <ol class="steps">
+        <li><span class="sn">1</span><span>Tap the <strong>Share</strong> button ${SHARE_ICO} at the bottom of your screen.</span></li>
+        <li><span class="sn">2</span><span>Scroll down and tap <strong>Add to Home Screen</strong> ${PLUS_ICO}</span></li>
+        <li><span class="sn">3</span><span>Tap <strong>Add</strong> in the top right corner.</span></li>
+      </ol>
+      <p class="tip">Don’t see the Share button? On some iPhones it is inside the <strong>•••</strong> button at the bottom. If you still can’t find it, you may be inside your email app. Tap the <strong>Safari</strong> or <strong>compass</strong> button to open this page in Safari, then start with step 1.</p>
+    </div>
+    <div id="ph-android" class="${tab==='android'?'':'hide'}">
+      <button class="pri big" id="installBtn" style="width:100%;margin:8px 0">Add Prayer Shield</button>
+      <p class="small muted" id="installNote">Then tap <strong>Install</strong> or <strong>Add</strong>.</p>
+      <details style="margin-top:6px"><summary>▸ If the button does not work</summary>
+        <ol class="steps">
+          <li><span class="sn">1</span><span>Tap the <strong>three dots ⋮</strong> in the top right corner.</span></li>
+          <li><span class="sn">2</span><span>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</span></li>
+          <li><span class="sn">3</span><span>Tap <strong>Add</strong> or <strong>Install</strong>.</span></li>
+        </ol></details>
+    </div>
+    <p style="margin-top:16px">When you are done, look for the CoreFire shield on your home screen.</p>`;
+  },
+  plan: () => `<h2>Ignite a City</h2><p class="small muted" style="margin:0 0 10px">The latest CoreFire plan. Scroll to read. Tap Back when you are done.</p>
+    <div class="planpages">${Array.from({length:PLAN_PAGES}, (_, i) => `<div class="pp"><img src="plan/p-${String(i+1).padStart(2,'0')}.jpg" alt="Page ${i+1}" loading="lazy" width="720" height="1565">${(PLAN_LINKS[i+1]||[]).map(([l,t,w,h,u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%" aria-label="Link"></a>`).join('')}</div>`).join('')}</div>
+    <p class="small" style="margin-top:10px"><a href="ignite-a-city.pdf" target="_blank" rel="noopener">Download the plan as a PDF</a></p>
+    <button class="sec" id="planBack2" style="width:100%;margin-top:6px">← Back</button>`,
+  feedback: () => `<h2>Send us your feedback</h2><p>What do you like? What is confusing? What would make Prayer Shield better? Each idea helps.</p>
+    <label for="fbText">Your feedback</label><textarea id="fbText" placeholder="Type your thoughts here."></textarea>
+    <button class="pri" id="fbSend" style="margin-top:12px">Send feedback</button><div id="fbMsg"></div>`,
+  settings: () => `<h2>My Settings</h2><p class="muted">Each team is optional.</p>
+    ${GROUPS.map(([g,label]) => `<label for="s_${g}">${label}</label><select id="s_${g}">${teamSelect(g, data[g])}</select>`).join('')}
+    <div class="row" style="margin-top:16px"><button class="pri" id="sSave">Save</button></div><div id="sMsg" style="margin-top:10px"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+    <h3>Leave the Shield Team</h3><p class="small muted">You will stop receiving prayers right away. You are welcome back any time.</p>
+    <button class="sec" id="sLeave">Leave the Shield Team</button><div id="leaveBox"></div>`
+};
+// The plan, shown as page pictures inside the app. Links in the plan still work.
+const PLAN_PAGES = 89;
+const PLAN_LINKS = {"1":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"2":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"3":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"4":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"5":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"6":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"7":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"8":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"9":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"],[7.8,35.56,72.88,1.97,"https://vo-zone.org/donations/donation-form/"]],"10":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"11":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"],[34.02,79.79,47.13,1.97,"mailto:tcobb@HaveAStandard.com"]],"12":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"13":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"14":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"15":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"16":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"17":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"18":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"19":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"20":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"21":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"22":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"23":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"24":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"25":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"26":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"27":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"28":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"29":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"30":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"31":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"32":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"33":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"34":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"35":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"36":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"37":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"38":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"39":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"40":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"41":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"42":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"43":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"44":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"45":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"46":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"47":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"48":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"49":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"50":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"51":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"52":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"53":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"54":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"55":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"56":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"57":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"58":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"59":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"60":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"61":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"62":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"63":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"64":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"65":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"],[7.8,40.14,15.29,1.97,"https://youtu.be/rad-zPdDEJc"],[52.99,38.18,39.23,1.97,"https://youtu.be/rad-zPdDEJc"]],"66":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"67":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"],[7.8,41.45,53.48,1.97,"https://youtu.be/DV8BGWb7nkQ"]],"68":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"69":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"70":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"71":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"72":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"],[7.8,39.81,42.21,1.97,"https://youtu.be/a1EhCPCngoU?is=xHDwHMcaYFy5OZ7k"],[7.8,37.85,84.42,1.97,"https://youtu.be/a1EhCPCngoU?is=xHDwHMcaYFy5OZ7k"]],"73":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"74":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"75":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"76":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"77":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"78":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"79":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"80":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"81":[[7.8,23.36,48.71,1.97,"https://claude.ai/artifact/DZZMjZNFipZb9EcAe5mo7f"],[7.8,21.4,84.42,1.97,"https://claude.ai/artifact/DZZMjZNFipZb9EcAe5mo7f"],[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"82":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"83":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"84":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"85":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"86":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"87":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"88":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]],"89":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/donation-form/"],[26.61,91.99,65.61,1.97,"https://vo-zone.org/donations/donation-form/"]]};
+function memberPage(k){
+  backTo = null; showPage(PAGES[k](), false);
+  $('#planFab').classList.toggle('hide', k !== 'plan');
+  if (k === 'plan') $('#planBack2').onclick = () => $('#backBtn').click();
+  if (k === 'feedback') $('#fbSend').onclick = async () => {
+    $('#fbSend').disabled = true;
+    try { await api('feedback_send', {key, text:$('#fbText').value}); $('#pageBody').innerHTML = '<h2>Thank you!</h2><p>Your feedback was sent to Coach Ty. We read each one.</p>'; }
+    catch(e){ $('#fbMsg').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#fbSend').disabled = false; }
+  };
+  if (k === 'home'){
+    // On iPhone, the home screen button opens the address shown now, so we put the personal key in it here.
+    // That way the button remembers the person. The address is tidied again when they leave this page.
+    history.replaceState(null, '', '?k=' + encodeURIComponent(key));
+    // Give the phone a home screen setup that opens with this person's key, so the icon stays signed in.
+    try {
+      const abs = u => new URL(u, location.href).href;
+      const man = {name:'CoreFire Prayer Shield', short_name:'Prayer Shield', display:'standalone', background_color:'#141313', theme_color:'#141313',
+        start_url: abs('./?k=' + encodeURIComponent(key)), scope: abs('./'),
+        icons:[{src:abs('icon-192.png'),sizes:'192x192',type:'image/png'},{src:abs('icon-512.png'),sizes:'512x512',type:'image/png'}]};
+      const link = document.querySelector('link[rel=manifest]');
+      if (link) link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(man));
+    } catch(e){}
+    backTo = () => { history.replaceState(null, '', location.pathname); renderMember(); };
+    document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { ['iphone','android'].forEach(x => $('#ph-'+x).classList.toggle('hide', x !== b.dataset.ph)); document.querySelectorAll('[data-ph]').forEach(c => c.setAttribute('aria-pressed', c === b)); });
+    $('#installBtn').onclick = async () => {
+      if (installPrompt){ installPrompt.prompt(); installPrompt = null; }
+      else { $('#installNote').textContent = 'Your phone did not offer the quick button. Use the three steps below.'; document.querySelector('#ph-android details').open = true; }
+    };
+  }
+  if (k === 'settings'){
+    $('#sSave').onclick = async () => {
+      const v = Object.fromEntries(GROUPS.map(([g]) => [g, $('#s_'+g).value || null]));
+      try { await api('settings', {key, ...v}); Object.assign(data, Object.fromEntries(Object.entries(v).map(([a,b]) => [a, b ? Number(b) : null]))); $('#sMsg').innerHTML = '<div class="msg">Saved.</div>'; }
+      catch(e){ $('#sMsg').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    };
+    $('#sLeave').onclick = () => askLeave($('#leaveBox'));
+  }
+}
+function askLeave(box){
+  box.innerHTML = '<p>Are you sure you want to leave the Shield Team?</p><div class="row"><button class="pri" id="lYes">Yes, leave</button><button class="sec" id="lNo">No, stay</button></div>';
+  $('#lNo').onclick = () => { if (data) { box.innerHTML = ''; showOnly('member'); renderMember(); } else box.innerHTML = ''; };
+  $('#lYes').onclick = async () => {
+    try { await api('leave', {key}); note(`<h2>You have left the Shield Team</h2><p>You will not receive any more prayers. Thank you for every prayer you prayed for CoreFire.</p><p>If you ever want to come back, tap below.</p><button class="sec" id="rj">Rejoin the Shield Team</button>`); $('#rj').onclick = rejoin; }
+    catch(e){ box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  };
+}
+async function rejoin(){ try { await api('rejoin', {key}); load(); } catch(e){ note(`<div class="err">${esc(e.message)}</div>`); } }
+document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => memberPage(b.dataset.page));
+$('#backBtn').onclick = () => { $('#planFab').classList.add('hide'); const f = backTo; backTo = null; if (f) f(); else { renderMember(); window.scrollTo(0,0); } };
+
+// ---------- joining
+async function showJoin(){
+  try {
+    const t = await api('teams', {via: teamSlug});
+    data = null;
+    const opts = g => '<option value="">None</option>' + t.teams.filter(x => x.grp === g).map(x => `<option value="${x.id}" ${t.preselect?.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    $('#jLoc').innerHTML = opts('loc'); $('#jEnt').innerHTML = opts('ent'); $('#jPart').innerHTML = opts('part');
+    if (t.preselect){ $('#joinFrom').textContent = `You opened the ${t.preselect.name} team link, so ${t.preselect.name} is already picked for you.`; $('#joinFrom').classList.remove('hide'); }
+    $('#topTitle').textContent = 'Join the Shield Team'; $('#topSub').textContent = 'Pray for CoreFire';
+    showOnly('join');
+  } catch(e){ note(`<h2>We could not load the page</h2><div class="err">${esc(e.message)}</div>`); }
+}
+$('#joinForm').onsubmit = async e => {
+  e.preventDefault(); $('#joinBtn').disabled = true; $('#joinErr').innerHTML = '';
+  try {
+    const r = await api('join', {name:$('#jName').value, email:$('#jEmail').value, loc:$('#jLoc').value, ent:$('#jEnt').value, part:$('#jPart').value, via:teamSlug});
+    if (r.key){ key = r.key; store.set('ps_key', key); $('#topTitle').textContent = 'Prayer Shield'; $('#topSub').textContent = 'The Shield Team · praying for CoreFire';
+      note(`<h2>Welcome to the Shield Team, ${esc(r.name.split(' ')[0])}!</h2><p>You are all set. Your next prayer will arrive by email at <strong>${esc($('#jEmail').value)}</strong>.</p><p>We also sent you a welcome email with your personal link. Keep it in case you ever need it on a new phone.</p><button class="pri" id="goIn">Open Prayer Shield</button>`);
+      $('#goIn').onclick = load; }
+    else note(`<h2>${r.rejoined ? 'Welcome back!' : 'You are already on the Shield Team'}</h2><p>We just emailed your personal Prayer Shield link to <strong>${esc($('#jEmail').value)}</strong>. Open that email on this phone and tap the button.</p>`);
+  } catch(err){ $('#joinErr').innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+  $('#joinBtn').disabled = false;
+};
+$('#resendForm').onsubmit = async e => {
+  e.preventDefault();
+  try { await api('resend', {email:$('#rEmail').value}); $('#resendOut').innerHTML = '<div class="msg" style="margin-top:12px">If that email is on the Shield Team, your link is on its way. Please check your inbox.</div>'; }
+  catch(err){ $('#resendOut').innerHTML = `<div class="err" style="margin-top:12px">${esc(err.message)}</div>`; }
+};
+
+// ---------- start
+async function load(){
+  if (!key) return showJoin();
+  showOnly('loading');
+  try {
+    data = await api('me', {key});
+    if (data.left){ note(`<h2>You are not on the Shield Team right now</h2><p>You left the Shield Team earlier. You are welcome back any time.</p><button class="pri" id="rj">Rejoin the Shield Team</button>`); $('#rj').onclick = rejoin; return; }
+    data.prayers.forEach(PS.norm);
+    current = data.prayers.find(p => p.id === wantPrayer) || data.prayers[0] || null;
+    showOnly('member'); renderMember();
+    if (wantLeave){ memberPage('settings'); askLeave($('#leaveBox')); }
+    else if (wantBq >= 1 && wantBq <= 12) bqView(wantBq - 1);
+  } catch(e){
+    if (/could not find you/i.test(e.message)){ store.del('ps_key'); key = null; return showJoin(); }
+    note(`<h2>We could not load Prayer Shield</h2><div class="err">${esc(e.message)}</div><button class="sec" id="retry" style="margin-top:12px">Try again</button>`); $('#retry').onclick = load;
+  }
+}
+load();
+}
+</script>
+</body>
+</html>

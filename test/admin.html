@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prayer Shield Admin</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="Prayer Shield Admin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.dark{background:#141313;color:#fff}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}
+.fig{background:#262323;color:#fff;border-radius:14px;padding:12px;text-align:center}
+.fig b{display:block;font:800 clamp(28px,8vw,40px)/1 Archivo,sans-serif}
+.fig span{font-size:16px;color:#ddd}
+.fig.hot b{color:#ff6b72}
+.bars{display:flex;align-items:flex-end;gap:6px;height:110px;margin-top:30px}
+.bars div{flex:1;background:#5a2a2c;border-radius:6px 6px 0 0;position:relative}
+.bars div.now{background:var(--red)}
+.bars em{position:absolute;top:-24px;left:0;right:0;text-align:center;font-style:normal;font-size:15px;color:#ddd}
+.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.three{background:var(--redsoft);border-radius:12px;padding:12px 16px}
+.three ol{margin:6px 0 0;padding-left:22px}
+.pin{max-width:360px;margin:30px auto;text-align:center}
+.pin input{text-align:center;font-size:28px;letter-spacing:12px}
+#qrBox{display:flex;justify-content:center;margin:12px 0}
+#qrBox svg{background:#fff;padding:6px;border-radius:8px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><img src="logo.png" alt="CoreFire Commandos logo"><div><h1>Prayer Shield Admin</h1><p>Only Coach Ty sees this side</p></div></div></header>
+<main class="wrap">
+  <div class="loading" id="loading">Loading…</div>
+  <div class="pin card hide" id="pinBox">
+    <h3>Enter your 4-digit PIN</h3>
+    <p class="small muted">You only need to do this once on each phone or computer.</p>
+    <input id="pinIn" inputmode="numeric" maxlength="8" aria-label="PIN" autocomplete="off">
+    <button class="pri big" id="pinGo" style="margin-top:12px">Open Admin</button>
+    <div id="pinErr" style="margin-top:10px"></div>
+  </div>
+  <div id="home" class="hide">
+    <div class="card dark" id="glance"></div>
+    <div class="card hide" id="sched"></div>
+    <div class="actions" style="margin-bottom:16px">
+      <button class="pri" data-a="newPrayer">New Prayer</button>
+      <button class="pri" data-a="requests">Prayer Requests and Entries</button>
+        <button class="pri" data-a="bq">Bible Question Answers</button>
+        <button class="sec" data-a="myp">My Prayers from Prayer Partners</button>
+        <button class="sec" data-a="feedback">Feedback from Prayer Partners</button>
+      <button class="sec" data-a="reports">Reports by Team</button>
+      <button class="sec" data-a="message">Message a Team or Everyone</button>
+      <button class="sec" data-a="invite">Invite Links and QR Codes</button>
+      <button class="sec" data-a="members">Members</button>
+      <button class="sec" data-a="teams">Teams</button>
+      <a class="btn sec" href="./">See What Partners See</a>
+      <button class="sec" data-a="emails">Email History</button>
+    </div>
+  </div>
+  <div id="page" class="hide" style="margin-bottom:40px">
+    <button class="sec" id="back" style="margin-top:16px">← Admin home</button>
+    <div class="card" id="body"></div>
+  </div>
+</main>
+<script src="config.js"></script>
+<script src="qrcode.js"></script>
+<script src="story.js"></script>
+<script src="bq.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const GROUPS = [['loc','Location teams'],['ent','Gospel Entertainment teams'],['part','Partner teams']];
+// Parts 1 and 2 of each new prayer start with these words. Coach Ty can change them for any prayer.
+const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire before the first wall has been built.';
+const DEF_PROTECT = 'We ask for Your protection over this work, over the young people it will reach, and over everyone who serves. Guard us against the plans of the enemy, and let no scheme of darkness stand against what You are building.';
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
+let token = store.get('ps_admin');
+const fmtS = d => new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const fmtT = d => new Date(d).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const pct = (n,t) => t ? Math.round(n*100/t) : 0;
+
+async function api(action, data = {}){
+  const r = await fetch(window.PS_API, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({action, token, ...data}) });
+  const j = await r.json().catch(() => ({error:'Could not reach Prayer Shield. Please check your internet connection.'}));
+  if (j.error === 'ADMIN_LOGIN_NEEDED'){ store.del('ps_admin'); token = null; showPin(); throw new Error('Please enter your PIN.'); }
+  if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+const show = id => { ['loading','pinBox','home','page'].forEach(x => $('#'+x).classList.toggle('hide', x !== id)); window.scrollTo(0,0); };
+const page = (html, red) => { $('#body').classList.toggle('rb', !!red); $('#body').innerHTML = html; show('page'); };
+const fail = (el, e) => { el.innerHTML = `<div class="err" style="margin-top:12px">${esc(e.message)}</div>`; };
+function showPin(){ show('pinBox'); setTimeout(() => $('#pinIn').focus(), 50); }
+$('#pinGo').onclick = async () => {
+  try { const r = await api('admin_login', {pin:$('#pinIn').value}); token = r.token; store.set('ps_admin', token); $('#pinIn').value=''; home(); }
+  catch(e){ fail($('#pinErr'), e); }
+};
+$('#pinIn').onkeydown = e => { if (e.key === 'Enter') $('#pinGo').click(); };
+$('#back').onclick = () => home();
+
+let teams = [], site = '';
+async function loadTeams(){ const r = await api('admin_teams'); teams = r.teams; site = r.site; }
+
+async function home(){
+  show('loading');
+  try {
+    const h = await api('admin_home'); site = h.site;
+    const last = h.recent[h.recent.length-1];
+    $('#glance').innerHTML = last ? `<h2 style="font-size:22px">Latest: ${esc(last.title)}</h2>
+      <div class="figs"><div class="fig"><b>${last.prayed}</b><span>Prayed</span></div><div class="fig"><b>${h.total}</b><span>Prayer Partners</span></div><div class="fig hot"><b>${last.pct}%</b><span>Prayer Coverage</span></div></div>
+      ${h.topTeam ? `<p style="margin:8px 0 0">Top location team: ${esc(h.topTeam.name)}, ${h.topTeam.pct}%</p>` : ''}
+      <div class="small" style="color:#ddd;margin-top:14px">Coverage for the last ${h.recent.length} ${h.recent.length === 1 ? 'prayer' : 'prayers'}</div>
+      <div class="bars">${h.recent.map((r,i) => `<div class="${i === h.recent.length-1 ? 'now' : ''}" style="height:${Math.max(r.pct,4)}%" title="${esc(r.title)}"><em>${r.pct}%</em></div>`).join('')}</div>`
+      : `<h2 style="font-size:22px">Welcome, Coach Ty</h2><div class="figs"><div class="fig"><b>${h.total}</b><span>Prayer Partners</span></div></div><p>No prayers have been sent yet. Tap <strong>New Prayer</strong> to send the first one.</p>`;
+    $('#sched').classList.toggle('hide', !h.scheduled.length);
+    $('#sched').innerHTML = `<h3>Scheduled to send</h3>` + h.scheduled.map(s => `<p>${esc(s.title)}<br><span class="small muted">${esc(fmtT(s.send_at))}</span> <button class="sec" data-cancel="${s.id}" data-again="${s.again ? 1 : ''}" style="min-height:40px;padding:4px 12px;margin-top:6px">Cancel</button></p>`).join('');
+    document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { if (b.dataset.sure){ await api(b.dataset.again ? 'admin_resend_cancel' : 'admin_cancel', {id:b.dataset.cancel}); home(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to cancel'; } });
+    show('home');
+  } catch(e){ if (token) { $('#loading').innerHTML = `<div class="err">${esc(e.message)}</div>`; } }
+}
+
+const tomorrow7 = () => { const d = new Date(); d.setDate(d.getDate()+1); d.setHours(7,0,0,0); return d; };
+const localInput = d => { const z = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+const teamOpts = (grp, none = true) => (none ? '<option value="">None</option>' : '') + teams.filter(t => t.grp === grp).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+const allTeamOpts = () => GROUPS.map(([g,label]) => `<optgroup label="${label}">${teams.filter(t => t.grp === g).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+
+let cur = null, storyOrder = 'imp', listOrder = 'imp';
+const A = {
+  newPrayer(){
+    page(`<h2>New Prayer</h2>
+      <div class="three"><strong>Each prayer has three parts.</strong> Parts 1 and 2 start with your usual words, so you only need to change them when you want to. Part 3 is what Prayer Partners see in the list of prayer requests.</div>
+      <label for="nT">1. Thanks to the Prayer Partners</label><textarea id="nT" style="min-height:110px">${esc(DEF_THANKS)}</textarea>
+      <label for="nP">2. Protection against the dark side</label><textarea id="nP" style="min-height:110px">${esc(DEF_PROTECT)}</textarea>
+      <label for="nR">3. The specific request</label><textarea id="nR" placeholder="Example: Give CoreFire favor with the Dallas city council next week."></textarea>
+      <p class="small muted">Tip: tap the microphone on your phone’s keyboard to speak instead of typing.</p>
+      <label for="nVerse">Bible verse (optional)</label><input id="nVerse">
+      <label for="nWhen">When to send</label><select id="nWhen"><option value="now">Send now</option><option value="t7">Tomorrow at 7:00 a.m.</option><option value="pick">Pick a day and time</option></select>
+      <input id="nPick" type="datetime-local" class="hide" style="margin-top:8px">
+      <div class="row" style="margin-top:16px"><button class="sec" id="nPrev">Preview</button><button class="pri" id="nSend">Send</button></div><div id="nOut"></div>`);
+    $('#nWhen').onchange = () => { $('#nPick').classList.toggle('hide', $('#nWhen').value !== 'pick'); if (!$('#nPick').value) $('#nPick').value = localInput(tomorrow7()); };
+    const get = () => ({thanks:$('#nT').value.trim(), protection:$('#nP').value.trim(), request:$('#nR').value.trim(), verse:$('#nVerse').value.trim()});
+    $('#nPrev').onclick = () => { const g = get(); $('#nOut').innerHTML = `<div class="card prayer rb"><div class="when">Preview: what Prayer Partners will see</div>${PS.prayerBody({...g, request: g.request || 'Your specific request will appear here.'})}</div>`; };
+    $('#nSend').onclick = async () => {
+      const g = get(), w = $('#nWhen').value;
+      if (!g.request) return fail($('#nOut'), new Error('Please write the specific request (part 3).'));
+      const send_at = w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#nPick').value)).toISOString();
+      if (!$('#nSend').dataset.sure){ $('#nSend').dataset.sure = 1; $('#nSend').textContent = w === 'now' ? 'Tap again to send to everyone' : 'Tap again to schedule'; return; }
+      $('#nSend').disabled = true;
+      try { const r = await api('admin_post', {...g, send_at});
+        $('#nOut').innerHTML = r.scheduled ? `<div class="msg" style="margin-top:14px">Scheduled for ${esc(fmtT(r.scheduled))}. You can cancel it from Admin home until then.</div>`
+          : `<div class="msg" style="margin-top:14px">Sent. ${r.sent} Prayer Partners received it by email. It now appears in Prayer Requests, where you can add entries over time. Your summary arrives in about three hours.</div>`;
+      } catch(e){ fail($('#nOut'), e); $('#nSend').disabled = false; }
+    };
+  },
+  async feedback(){
+    const {feedback} = await api('admin_feedback');
+    page(`<h2>Feedback from Prayer Partners</h2><p class="muted">${feedback.length} so far, newest first.</p>
+      ${feedback.map(f => `<div class="bqpost"><div class="small muted">${esc(f.name)} · ${esc(PS.fmtS(f.at))}</div><p>${esc(f.text).replace(/\n/g,'<br>')}</p></div>`).join('') || '<p class="muted">None yet.</p>'}`);
+  },
+  // ---------- My Prayers written by Prayer Partners (testing phase; the page tells them Coach Ty can read them)
+  async myp(){
+    const {prayers} = await api('admin_my_list');
+    const ps = prayers.map(PS.norm);
+    const people = new Set(ps.map(p => p.name)).size, entries = ps.reduce((n, p) => n + p.entries.length, 0);
+    page(`<h2>My Prayers from Prayer Partners</h2><p class="muted">${ps.length} prayers from ${people} ${people === 1 ? 'person' : 'people'}, with ${entries} entries. Newest first.</p>
+      <ul class="pl">${ps.map(p => PS.plItem(p).replace('<span class="clamp2">', `<span class="small muted">${esc(p.name)}</span><span class="clamp2">`)).join('') || '<li class="muted" style="padding:12px 0">None yet.</li>'}</ul>`);
+    document.querySelectorAll('#body .pl button').forEach(b => b.onclick = () => {
+      const p = ps.find(x => x.id === Number(b.dataset.id));
+      page(`<p class="small muted" style="margin:0">${esc(p.name)} · ${esc(PS.fmt(p.date))}</p>${PS.fullHTML(p, 'old', false).replace(/<button class="sec" data-fb="1"[^>]*>↑ Back<\/button>/, '')}
+        <button class="sec" id="mpB" style="width:100%;margin-top:16px">← All My Prayers</button>`, true);
+      $('#mpB').onclick = () => A.myp();
+    });
+  },
+  // ---------- Bible Questions: answers and comments from Prayer Partners
+  async bq(){
+    const {threads} = await api('admin_bq_list');
+    const waiting = t => t.last && t.last.who === 'youth';
+    threads.sort((x, y) => waiting(y) - waiting(x) || new Date(y.last?.at) - new Date(x.last?.at));
+    page(`<h2>Bible Question Answers</h2><p class="muted">${threads.filter(waiting).length} waiting for your reply. Answers and comments from Prayer Partners appear here.</p>
+      <ul class="bqin">${threads.map(t => `<li><button data-t="${t.id}">
+        <span class="l1">${waiting(t) ? '● ' : ''}<strong>${esc(t.name)}</strong> · Question ${t.qi+1} · ${t.last?.kind === 'comment' ? 'Comment' : (t.last?.who === 'mentor' ? 'You replied' : 'Answer')}</span>
+        <span class="l2">${esc(t.last?.text || '')}</span><span>${BQX.bqPill(t.status)}</span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">Nothing yet.</li>'}</ul>`);
+    document.querySelectorAll('#body [data-t]').forEach(b => b.onclick = () => A.bqThread(Number(b.dataset.t)));
+  },
+  async bqThread(id, msg){
+    const {thread:t, posts} = await api('admin_bq_thread', {id});
+    page(`<p class="small muted" style="margin:0">${esc(t.name)} · Question ${t.qi+1} of 12</p>
+      <p class="req">${esc(BQX.BQ[t.qi])}</p><p style="margin:4px 0 0">${BQX.bqPill(t.status)}</p>
+      ${posts.map(p => BQX.postHTML(p, false, t.name)).join('')}
+      ${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}
+      <h3 style="margin-top:18px">Your reply</h3>
+      <textarea id="rText" placeholder="Example: Good thinking. Please read this verse and tell me if it changes your answer."></textarea>
+      <details style="margin-top:8px"><summary>▸ Add a Bible verse (optional)</summary>
+        <label for="rRef">Verse</label><input id="rRef" placeholder="Example: Romans 3:23">
+        <label for="rVerse">Words of the verse</label><textarea id="rVerse" style="min-height:80px"></textarea></details>
+      <label for="rSt">Their button after your reply</label><select id="rSt">
+        <option value="research">Research (red): read and answer again</option>
+        <option value="respond">Respond: answer another question from you</option>
+        <option value="solid">Solid (green): solid understanding</option>
+        <option value="same">Keep the same (${BQX.BQS[t.status]})</option></select>
+      <div class="row" style="margin-top:14px"><button class="pri" id="rSend">Send reply</button><button class="sec" id="rBack">← All answers</button></div><div id="rOut"></div>`);
+    if (posts.length && posts[posts.length-1].kind === 'comment') $('#rSt').value = 'same';
+    $('#rBack').onclick = () => A.bq();
+    $('#rSend').onclick = async () => {
+      $('#rSend').disabled = true;
+      try { await api('admin_bq_reply', {id, text:$('#rText').value, verse_ref:$('#rRef').value, verse_text:$('#rVerse').value, status:$('#rSt').value === 'same' ? '' : $('#rSt').value});
+        A.bqThread(id, 'Sent. They will receive an email that you replied.');
+      } catch(e){ fail($('#rOut'), e); $('#rSend').disabled = false; }
+    };
+  },
+  // ---------- prayer requests and their stories
+  async requests(){
+    const {prayers} = await api('admin_prayers');
+    if (!prayers.length) return page('<h2>Prayer Requests</h2><p>Your prayer requests appear here after the first prayer is sent.</p>');
+    prayers.forEach(p => { p.date = new Date(p.sent_at); p.entries = {length: p.entries}; });
+    const tens = prayers.filter(p => p.imp === 10).length;
+    page(`<h2>Prayer Requests</h2><p class="muted">Tap a request to change its importance (1 to 10), add entries, or see how many prayed. Ranked 10 now: ${tens}.</p>
+      ${PS.chips(listOrder, 'data-ao')}<ul class="pl">${PS.sortBy(prayers, listOrder).map(PS.plItem).join('')}</ul>`);
+    document.querySelectorAll('#body .pl button').forEach(b => b.onclick = () => A.request(Number(b.dataset.id)));
+    document.querySelectorAll('#body [data-ao]').forEach(b => b.onclick = () => { listOrder = b.dataset.ao; A.requests(); });
+  },
+  async request(id){
+    const r = await api('admin_prayer', {id});
+    const p = PS.norm({...r.prayer, entries: r.entries}); cur = p;
+    page(`<p class="small muted" style="margin:0">Sent ${esc(PS.fmt(p.date))}</p>
+      <p class="req">${esc(p.request)}</p> ${PS.badgeS(p.status)}
+      <div class="prayedbox"><b>${r.prayed}</b> of ${r.total} Prayer Partners have prayed for this${r.sends.length > 1 ? ' since it was last sent' : ''} (${r.pct}%).
+        ${r.sends.length > 1 ? `<div class="small" style="margin-top:6px">${r.sends.map(s => `${esc(PS.fmtS(s.sent_at))}: ${s.prayed} prayed`).join(' · ')}</div>` : ''}</div>
+      <div class="againbox">
+        ${r.pending.length ? `<p class="small" style="margin:0">Scheduled to send again: ${esc(fmtT(r.pending[0].send_at))} <button class="sec" id="agCancel" style="min-height:40px;padding:4px 12px">Cancel</button></p>`
+        : `<select id="agWhen"><option value="now">Send this prayer again now</option><option value="t7">Send again tomorrow at 7:00 a.m.</option><option value="pick">Pick a day and time</option></select>
+           <input id="agPick" type="datetime-local" class="hide" style="margin-top:8px">
+           <button class="sec" id="agGo" style="width:100%;margin-top:8px">↻ Send this prayer again</button>`}
+        <div id="agOut"></div></div>
+      <div class="rankbox"><strong>Importance of this prayer request: ${p.imp} of 10</strong>
+        <p class="small muted" style="margin:2px 0 8px">Give a 10 to the prayers you want listed first. Changes are saved with the date.</p>
+        <div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-pr="${n}" aria-pressed="${n === p.imp}">${n}</button>`).join('')}</div>
+        ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(x => `${x.imp} on ${esc(PS.fmtS(x.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}
+        <p class="small muted" style="margin:6px 0 0">${r.prayer.tens} prayer requests are ranked 10.</p></div>
+      <details style="margin:10px 0"><summary>▸ Read the full prayer</summary><div class="prayer" style="border:0">${PS.prayerBody(p)}</div></details>
+      <div id="storyBox">${PS.storyHTML(p, storyOrder, true)}</div>
+      <button class="sec" id="rqBack" style="width:100%;margin-top:14px">← All prayer requests</button>`, true);
+    document.querySelectorAll('#body [data-pr]').forEach(b => b.onclick = async () => { await api('admin_prayer_rank', {id, imp:b.dataset.pr}); A.request(id); });
+    // Send the same prayer again: one prayer request, a new count for each sending.
+    if ($('#agCancel')) $('#agCancel').onclick = async () => { await api('admin_resend_cancel', {id:r.pending[0].id}); A.request(id); };
+    if ($('#agGo')){
+      $('#agWhen').onchange = () => { $('#agPick').classList.toggle('hide', $('#agWhen').value !== 'pick'); if (!$('#agPick').value) $('#agPick').value = localInput(tomorrow7()); };
+      $('#agGo').onclick = async () => {
+        const w = $('#agWhen').value;
+        if (!$('#agGo').dataset.sure){ $('#agGo').dataset.sure = 1; $('#agGo').textContent = w === 'now' ? 'Tap again to send to everyone' : 'Tap again to schedule'; return; }
+        $('#agGo').disabled = true;
+        try { const x = await api('admin_resend', {id, send_at: w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#agPick').value)).toISOString()});
+          A.request(id).then(() => { $('#agOut').innerHTML = `<div class="msg" style="margin-top:10px">${x.scheduled ? 'Scheduled for ' + esc(fmtT(x.scheduled)) + '.' : 'Sent again to ' + x.sent + ' Prayer Partners. It is back at the top of their prayers.'}</div>`; });
+        } catch(e){ fail($('#agOut'), e); $('#agGo').disabled = false; }
+      };
+    }
+    document.querySelectorAll('#storyBox [data-o]').forEach(b => b.onclick = () => { storyOrder = b.dataset.o; const y = window.scrollY; A.request(id).then(() => window.scrollTo(0, y)); });
+    document.querySelectorAll('#storyBox [data-e]').forEach(b => b.onclick = () => A.entry(Number(b.dataset.e)));
+    document.querySelectorAll('#storyBox [data-all]').forEach(b => b.onclick = () => A.full(null));
+    document.querySelectorAll('#storyBox [data-add]').forEach(b => b.onclick = () => A.addEntry());
+    $('#rqBack').onclick = () => A.requests();
+  },
+  entry(eid){
+    const p = cur, e = p.entries.find(x => x.id === eid);
+    page(PS.entryHTML(p, e, storyOrder, true) + `<button class="sec" id="eBack" style="width:100%;margin-top:10px">← Back to this prayer</button>`, true);
+    document.querySelectorAll('#body [data-go]').forEach(b => b.onclick = () => A.entry(Number(b.dataset.go)));
+    $('#body [data-full]').onclick = () => A.full(eid);
+    $('#eBack').onclick = () => A.request(p.id);
+    document.querySelectorAll('#body [data-r]').forEach(b => b.onclick = async () => {
+      await api('admin_entry_rank', {id:eid, imp:b.dataset.r});
+      const r = await api('admin_prayer', {id:p.id}); cur = PS.norm({...r.prayer, entries: r.entries}); A.entry(eid);
+    });
+  },
+  full(fromEid){
+    const p = cur;
+    page(PS.fullHTML(p, storyOrder, true), true);
+    document.querySelectorAll('#body [data-fb]').forEach(b => b.onclick = () => fromEid ? A.entry(fromEid) : A.request(p.id));
+    PS.wireMore($('#body'));
+  },
+  addEntry(){
+    const p = cur, today = localInput(new Date()).slice(0,10);
+    page(`<h2>Add an entry</h2><p class="req" style="font-size:18px">${esc(p.request)}</p>
+      <label for="aDate">When did this happen?</label><input id="aDate" type="date" value="${today}" max="${today}">
+      <label for="aWhat">What happened?</label><textarea id="aWhat" placeholder="Example: We met with the school board today."></textarea>
+      <label>How important is this moment? (1 to 10)</label><div class="rk" id="aRk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-r="${n}" aria-pressed="${n === 5}">${n}</button>`).join('')}</div>
+      <p class="small muted" style="margin:4px 0 0">You can change this later, as its importance becomes clearer.</p>
+      <label for="aKind">Kind of moment</label><select id="aKind"><option value="hard">🛡️ A hard moment</option><option value="good">🔥 Good news</option><option value="note" selected>📌 Update</option></select>
+      <label for="aSt">Prayer label after this entry</label><select id="aSt"><option value="same">Keep the same (${p.status ? PS.STATUS[p.status] : 'no label'})</option><option value="answered">Answered (green)</option><option value="differently">Answered Differently (red)</option><option value="progress">In Progress (yellow)</option><option value="">No label</option></select>
+      <label for="aShare">Who can see this entry?</label><select id="aShare"><option value="0">Only me</option><option value="1" selected>Prayer Partners and me</option></select>
+      <details style="margin-top:14px"><summary>▸ More details (optional)</summary>
+        <label for="aWho">Who was involved?</label><input id="aWho">
+        <label for="aWhere">Where?</label><input id="aWhere">
+        <label for="aVal">CoreFire value</label><select id="aVal"><option value="">None</option>${PS.VALUES.map(v => `<option>${v}</option>`).join('')}</select>
+      </details>
+      <div class="row" style="margin-top:18px"><button class="pri" id="aSave">Save this entry</button><button class="sec" id="aCancel">Cancel</button></div><div id="aErr"></div>`, true);
+    let imp = 5;
+    document.querySelectorAll('#aRk button').forEach(b => b.onclick = () => { imp = Number(b.dataset.r); document.querySelectorAll('#aRk button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('#aCancel').onclick = () => A.request(p.id);
+    $('#aSave').onclick = async () => {
+      $('#aSave').disabled = true;
+      try { await api('admin_entry_add', {prayer:p.id, happened_on:$('#aDate').value, what:$('#aWhat').value, imp, kind:$('#aKind').value, status:$('#aSt').value,
+              share:$('#aShare').value === '1', who:$('#aWho').value, place:$('#aWhere').value, value:$('#aVal').value});
+        A.request(p.id);
+      } catch(e){ fail($('#aErr'), e); $('#aSave').disabled = false; }
+    };
+  },
+  async reports(pid){
+    const r = await api('admin_reports', {prayer: pid});
+    if (!r.prayers.length) return page('<h2>Reports by Team</h2><p>Reports appear after your first prayer is sent.</p>');
+    const table = (g,label) => { const rows = r.rows.filter(x => x.grp === g).map(x => ({...x, c:pct(x.prayed,x.size)})).sort((a,b) => (b.size>0)-(a.size>0) || b.c-a.c);
+      return `<h3 style="margin-top:22px">${label}</h3><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Team</th><th>Prayed</th><th>Size</th><th>Coverage</th></tr></thead><tbody>${rows.map(x => `<tr class="click" data-t="${x.id}"><td><u>${esc(x.name)}</u></td><td>${x.prayed}</td><td>${x.size}</td><td>${x.size ? x.c+'%' : '–'}<div class="meter"><i style="width:${x.c}%"></i></div></td></tr>`).join('')}</tbody></table></div>`; };
+    page(`<h2>Reports by Team</h2><label for="rP">Prayer</label><select id="rP">${r.prayers.map(p => `<option value="${p.id}" ${p.id === r.prayer ? 'selected' : ''}>${esc(fmtS(p.sent_at))}: ${esc(p.title)}</option>`).join('')}</select>
+      <p><strong>${r.cov.prayed} of ${r.cov.total}</strong> Prayer Partners prayed (${r.cov.pct}%).</p>
+      <p class="small muted">Tap any team to see who prayed and who has not yet.</p>
+      ${GROUPS.map(([g,l]) => table(g,l)).join('')}
+      <h3 style="margin-top:26px">Gone quiet (none of the last 4 prayers opened)</h3><p class="small muted">A gentle reminder to send a personal note.</p>
+      ${r.quiet.length ? '<ul>' + r.quiet.map(m => `<li>${esc(m.name)}, ${esc(m.loc)}</li>`).join('') + '</ul>' : '<p>Nobody right now.</p>'}
+      <h3 style="margin-top:26px">The big picture</h3><div class="figs" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))">
+        <div class="fig"><b>${r.big.total}</b><span>Prayer Partners</span></div><div class="fig"><b>${r.big.new30}</b><span>Joined in the last 30 days</span></div><div class="fig"><b>${r.big.opens}</b><span>Prayers prayed, all time</span></div></div>`);
+    $('#rP').onchange = () => A.reports($('#rP').value);
+    document.querySelectorAll('tr.click').forEach(tr => tr.onclick = () => A.team(r.prayer, tr.dataset.t));
+  },
+  async team(pid, tid){
+    const r = await api('admin_team', {prayer:pid, team:tid});
+    const yes = r.people.filter(p => p.opened_at), no = r.people.filter(p => !p.opened_at);
+    page(`<h2>${esc(r.team)}</h2><p class="muted">${esc(r.title)} · ${yes.length} of ${r.people.length} prayed</p>
+      <h3>Prayed</h3>${yes.length ? `<table class="tbl"><tbody>${yes.map(m => `<tr><td>${esc(m.name)}</td><td class="small muted">${esc(fmtT(m.opened_at))}</td><td class="small">${m.last10} of last ${r.of}</td></tr>`).join('')}</tbody></table>` : '<p>Nobody yet.</p>'}
+      <h3 style="margin-top:20px">Not yet</h3>${no.length ? `<table class="tbl"><tbody>${no.map(m => `<tr><td>${esc(m.name)}</td><td class="small">${m.last10} of last ${r.of}</td></tr>`).join('')}</tbody></table>` : (r.people.length ? '<p>Everyone on this team has prayed. 🔥</p>' : '<p>This team has no members yet.</p>')}
+      <button class="sec" id="tBack" style="margin-top:16px">← All teams</button>`);
+    $('#tBack').onclick = () => A.reports(pid);
+  },
+  async message(){
+    await loadTeams();
+    const subj = () => { const v = $('#mT').value; return v === 'all' ? 'News for the Shield Team' : `News for the ${$('#mT').selectedOptions[0].text} team`; };
+    page(`<h2>Message a Team or Everyone</h2><p class="muted">Send an email update to one team, or to everyone. Updates are not prayers, so opening them does not count as praying.</p>
+      <label for="mT">Send to</label><select id="mT"><option value="all">Everyone on the Shield Team</option>${allTeamOpts()}</select>
+      <label for="mSubj">Subject line</label><input id="mSubj" maxlength="150">
+      <label for="mBody">Your update</label><textarea id="mBody" placeholder="Example: Great news from Memphis this week..."></textarea>
+      <button class="pri" id="mSend" style="margin-top:16px">Send</button><div id="mOut"></div>`);
+    let edited = false; $('#mSubj').value = subj();
+    $('#mSubj').oninput = () => edited = true;
+    $('#mT').onchange = () => { if (!edited) $('#mSubj').value = subj(); };
+    $('#mSend').onclick = async () => {
+      if (!$('#mSend').dataset.sure){ $('#mSend').dataset.sure = 1; $('#mSend').textContent = 'Tap again to send'; return; }
+      $('#mSend').disabled = true;
+      try { const r = await api('admin_message', {team:$('#mT').value, subject:$('#mSubj').value, body:$('#mBody').value}); $('#mOut').innerHTML = `<div class="msg" style="margin-top:14px">Sent to ${r.sent} ${r.sent === 1 ? 'Prayer Partner' : 'Prayer Partners'}.</div>`; }
+      catch(e){ fail($('#mOut'), e); $('#mSend').disabled = false; }
+    };
+  },
+  async invite(){
+    await loadTeams();
+    page(`<h2>Invite Links and QR Codes</h2><p class="muted">Text a team’s link to anyone, or show its QR code at an event. People who join from a team’s link are placed on that team automatically.</p>
+      <label for="iT">Team</label><select id="iT"><option value="">General link (no team picked)</option>${GROUPS.map(([g,l]) => `<optgroup label="${l}">${teams.filter(t => t.grp === g && t.slug !== 'other').map(t => `<option value="${esc(t.slug)}">${esc(t.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+      <div class="card" style="text-align:center"><div id="iLink" style="font-weight:700;word-break:break-all"></div><div id="qrBox"></div><button class="pri" id="iCopy">Copy link</button><p id="iMsg" class="small"></p></div>
+      <h3>Or add someone yourself</h3><p class="small muted">They receive an invitation email with their personal link.</p>
+      <label for="aName">First and last name</label><input id="aName"><label for="aEmail">Email address</label><input id="aEmail" type="email">
+      <label for="aLoc">Location team</label><select id="aLoc">${teamOpts('loc')}</select>
+      <label for="aEnt">Gospel Entertainment team</label><select id="aEnt">${teamOpts('ent')}</select>
+      <label for="aPart">Partner team</label><select id="aPart">${teamOpts('part')}</select>
+      <button class="sec" id="aSend" style="margin-top:14px">Send invite email</button><div id="aOut"></div>`);
+    const draw = () => { const url = site + '/' + ($('#iT').value ? '?team=' + $('#iT').value : ''); $('#iLink').textContent = url;
+      try { const q = qrcode(0,'M'); q.addData(url); q.make(); $('#qrBox').innerHTML = q.createSvgTag({cellSize:6, margin:2}); } catch(e){ $('#qrBox').textContent = ''; } };
+    $('#iT').onchange = draw; draw();
+    $('#iCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#iLink').textContent); $('#iMsg').textContent = 'Copied. Paste it into a text message or email.'; } catch(e){ $('#iMsg').textContent = 'Press and hold the link above to copy it.'; } };
+    $('#aSend').onclick = async () => { try { await api('admin_add_member', {name:$('#aName').value, email:$('#aEmail').value, loc:$('#aLoc').value, ent:$('#aEnt').value, part:$('#aPart').value}); $('#aOut').innerHTML = `<div class="msg" style="margin-top:14px">Invitation sent to ${esc($('#aEmail').value)}.</div>`; $('#aName').value = $('#aEmail').value = ''; } catch(e){ fail($('#aOut'), e); } };
+  },
+  async members(){
+    const r = await api('admin_members');
+    page(`<h2>Members (${r.members.length})</h2><label for="mq">Search</label><input id="mq" placeholder="Type a name or email"><div id="mlist"></div>`);
+    const draw = () => { const q = $('#mq').value.toLowerCase();
+      $('#mlist').innerHTML = `<table class="tbl"><thead><tr><th>Name</th><th>Teams</th><th>Last ${r.of}</th><th></th></tr></thead><tbody>${r.members.filter(m => (m.name + ' ' + m.email).toLowerCase().includes(q)).map(m => `<tr><td>${esc(m.name)}<br><span class="small muted">${esc(m.email)}</span></td><td class="small">${[m.loc,m.ent,m.part].filter(Boolean).map(esc).join('<br>') || 'No team'}</td><td class="small">${m.last10}</td><td><button class="sec" data-rm="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px">Remove</button></td></tr>`).join('')}</tbody></table>`;
+      document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Tap again'; return; } await api('admin_remove', {id:b.dataset.rm}); A.members(); }); };
+    $('#mq').oninput = draw; draw();
+  },
+  async teams(){
+    await loadTeams();
+    page(`<h2>Teams</h2><p class="muted">Only you see who is on each team. A team can have any number of people, including none.</p>
+      ${GROUPS.map(([g,l]) => `<h3 style="margin-top:20px">${l}</h3><table class="tbl"><thead><tr><th>Team</th><th>Members</th></tr></thead><tbody>${teams.filter(t => t.grp === g).map(t => `<tr><td>${esc(t.name)}</td><td>${t.size}</td></tr>`).join('')}</tbody></table>`).join('')}
+      <label for="tNew">Add a new team</label><input id="tNew" placeholder="Example: Atlanta, or a name and company"><label for="tGrp">Which group?</label><select id="tGrp">${GROUPS.slice().sort((a,b) => a[1].localeCompare(b[1])).map(([g,l]) => `<option value="${g}">${l}</option>`).join('')}</select>
+      <button class="pri" id="tAdd" style="margin-top:12px">Add team</button><div id="tOut"></div>`);
+    $('#tAdd').onclick = async () => { try { await api('admin_team_add', {name:$('#tNew').value, grp:$('#tGrp').value}); A.teams(); } catch(e){ fail($('#tOut'), e); } };
+  },
+  async emails(){
+    const r = await api('admin_email_log');
+    page(`<h2>Email History</h2><p class="muted">The last 30 email sends. If something did not arrive, this helps us find out why.</p>
+      <table class="tbl"><thead><tr><th>When</th><th>What</th><th>To</th><th>Result</th></tr></thead><tbody>${r.log.map(l => `<tr><td class="small">${esc(fmtT(l.at))}</td><td class="small">${esc(l.subject)}</td><td>${l.recipients}</td><td class="small">${l.ok ? 'Sent' : 'Problem: ' + esc(l.detail.slice(0,120))}</td></tr>`).join('') || '<tr><td colspan="4">No emails yet.</td></tr>'}</tbody></table>`);
+  }
+};
+document.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => { try { await A[b.dataset.a](); } catch(e){ page(`<div class="err">${esc(e.message)}</div>`); } });
+if (token) home(); else showPin();
+}
+</script>
+</body>
+</html>
