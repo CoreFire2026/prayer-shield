@@ -75,7 +75,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const GROUPS = [['loc','Location teams'],['ent','Gospel Entertainment teams'],['part','Partner teams']];
 // Parts 1 and 2 of each new prayer start with these words. Coach Ty can change them for any prayer.
-const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire before the first wall has been built.';
+const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire.';
 const DEF_PROTECT = 'We ask for Your protection over this work, over the young people it will reach, and over everyone who serves. Guard us against the plans of the enemy, and let no scheme of darkness stand against what You are building.';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 let token = store.get('ps_admin');
