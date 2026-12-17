@@ -79,6 +79,10 @@ const USUAL = {
   prayerText: "Thank you for standing with us on the Shield Team. A new prayer is waiting for you.\n\nTapping the button opens the prayer.",
   againSubject: "Let’s pray again for CoreFire",
   againText: "Thank you for standing with us on the Shield Team. We are bringing this prayer back to the top, and we would love for you to pray it with us again.\n\nTapping the button opens the prayer.",
+  personalSubject: "Would you pray this with us?",
+  personalText: "I am sending you this prayer personally, because it matters a lot right now. Tap the button to read it, and to see part of the journey so far.",
+  reminderSubject: "A prayer is still waiting for you",
+  reminderText: "Last week, Coach Ty sent you a prayer for CoreFire. It is still waiting for you, along with part of the journey so far.\n\nTap the button to read it.",
   inviteSubject: "You are invited to the Shield Team",
   inviteText: "Coach Ty Cobb invited you to join the Shield Team, a group of Prayer Partners who pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.\n\nTap the button below to see Prayer Shield. If you would rather not take part, tap Unsubscribe at the bottom of this email.",
 };
@@ -127,6 +131,35 @@ async function sendAgain(sendId: number) {
   });
   return sendEmails("prayer again", subject, html,
     ms.map((m) => ({ email: m.email, name: m.name, params: personal(m as { key: string }, `&p=${s.prayer_id}`) })));
+}
+
+// Send a prayer to one person. The link uses the sending's own key (?s=), so it works before they are a Prayer Partner.
+async function emailPersonal(ps: { key: string; name: string; email: string; email_subject: string; email_text: string }, reminder = false) {
+  const subject = reminder ? USUAL.reminderSubject : (ps.email_subject || USUAL.personalSubject);
+  const html = emailHtml({
+    heading: esc(subject),
+    text: emailWords(reminder ? USUAL.reminderText : (ps.email_text || USUAL.personalText)),
+    button: "Open the Prayer",
+    link: "{{ params.link }}",
+  });
+  return sendEmails(reminder ? "personal reminder" : "personal prayer", subject, html,
+    [{ email: ps.email, name: ps.name, params: { link: `${SITE}/?s=${ps.key}`, leave: `${SITE}/?s=${ps.key}&leave=1` } }]);
+}
+const GAP_DAYS = 60;   // an invitation that was not opened: wait this long before sending that person another prayer
+
+// Totals for one prayer request: group sendings and personal sendings, counted separately and together.
+async function prayerTotals(id: number) {
+  const [t] = await sql`select
+      (select count(*) from opens where prayer_id = ${id})::int as group_prayed,
+      (select count(*) from personal_sends where prayer_id = ${id} and sent_at is not null)::int as p_sent,
+      (select count(*) from personal_sends where prayer_id = ${id} and opened_at is not null)::int as p_prayed,
+      (select count(*) from personal_sends where prayer_id = ${id} and joined_here)::int as p_joined,
+      (select count(*) from personal_sends where prayer_id = ${id} and invite and sent_at is not null)::int as p_invites,
+      (select count(*) from (select member_id from opens where prayer_id = ${id}
+         union select member_id from personal_sends where prayer_id = ${id} and opened_at is not null and member_id is not null) u)::int as people`;
+  const list = await sql`select name, email, invite, joined_here, sent_at, opened_at, reminded_at from personal_sends
+    where prayer_id = ${id} and sent_at is not null order by sent_at desc limit 200`;
+  return { ...t, all: t.group_prayed + t.p_prayed, list };
 }
 
 // ------------------------------------------------------------------ shared reads
@@ -236,7 +269,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-17 email words" }; },
+  async ping() { return { ok: true, version: "2026-12-17 personal prayers" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -268,10 +301,34 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const m = await memberByKey(b.key);
     if (m.left_at) return { ok: false };
     const id = Number(b.prayer);
+    const [justNow] = await sql`select 1 from personal_sends where member_id = ${m.id} and prayer_id = ${id} and opened_at > now() - interval '1 day'`;
+    if (justNow) return { ok: true, personal: true };
     await sql`insert into opens (prayer_id, member_id, round)
       select ${id}, ${m.id}, round from prayers where id = ${id} and sent_at is not null
       on conflict do nothing`;
     return { ok: true };
+  },
+
+  // Someone tapped the button in a prayer sent just to them.
+  async personal_open(b) {
+    const [ps] = await sql`select * from personal_sends where key = ${clean(b.s, 80)}`;
+    if (!ps) throw new Oops("This link is no longer active. Please ask Coach Ty for a new one.");
+    let [m] = ps.member_id ? await sql`select * from members where id = ${ps.member_id}` : await sql`select * from members where email = ${ps.email}`;
+    if (b.leave) {
+      if (m && !m.left_at) return { key: m.key, prayer: ps.prayer_id, leave: true };
+      await sql`insert into no_email (email, why) values (${ps.email}, 'unsubscribe from a personal prayer') on conflict do nothing`;
+      return { declined: true };
+    }
+    let welcome = false;
+    if (!m) {
+      [m] = await sql`insert into members (name, email, loc_team, ent_team, part_team, joined_via)
+        values (${ps.name}, ${ps.email}, ${ps.loc_team}, ${ps.ent_team}, ${ps.part_team}, 'invited with a prayer') returning *`;
+      await sql`delete from no_email where email = ${ps.email}`;
+      welcome = true;
+    }
+    await sql`update personal_sends set member_id = ${m.id}, opened_at = coalesce(opened_at, now()),
+      joined_here = joined_here or ${welcome} where id = ${ps.id}`;
+    return { key: m.key, prayer: ps.prayer_id, welcome, name: firstName(m.name) };
   },
 
   async settings(b) {
@@ -526,7 +583,13 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     for (const s of await sql`select round, sent_at from prayer_sends where prayer_id = ${id} and sent_at is not null order by round`)
       sends.push({ round: s.round, sent_at: s.sent_at, ...(await coverage(id, s.round)) });
     const pending = await sql`select id, send_at from prayer_sends where prayer_id = ${id} and sent_at is null order by round`;
-    return { prayer: p, entries, sends, pending, ...(await coverage(id)) };
+    // How many prayers were prayed between each entry and the one before it (group and personal together).
+    const times = (await sql`select (opened_at at time zone ${TZ})::date::text as d from opens where prayer_id = ${id}
+      union all select (opened_at at time zone ${TZ})::date::text from personal_sends where prayer_id = ${id} and opened_at is not null`).map((r) => r.d as string);
+    let prev = "";
+    const ents = entries.map((e) => { const n = times.filter((d) => d > prev && d <= e.happened_on).length; prev = e.happened_on; return { ...e, prayed_before: n }; });
+    const sinceLast = times.filter((d) => d > prev).length;
+    return { prayer: p, entries: ents, sends, pending, totals: await prayerTotals(id), sinceLast, ...(await coverage(id)) };
   },
 
   async admin_resend(b) {
@@ -668,6 +731,63 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { members, of: last10.length };
   },
 
+  async admin_personal_send(b) {
+    await requireAdmin(b.token);
+    const id = Number(b.prayer);
+    const [p] = await sql`select id from prayers where id = ${id} and sent_at is not null`;
+    if (!p) throw new Oops("Please choose a prayer request that has already been sent.");
+    const email = clean(b.email, 120).toLowerCase();
+    if (!emailOk(email)) throw new Oops("Please check the email address.");
+    const [m] = await sql`select id, name, left_at from members where email = ${email}`;
+    if (m && m.left_at) throw new Oops(`${m.name} left the Shield Team, so Prayer Shield cannot email them.`);
+    const [no] = await sql`select at from no_email where email = ${email}`;
+    if (no) throw new Oops("This person asked not to receive emails from Prayer Shield, so it cannot email them.");
+    let name = m ? m.name : clean(b.name, 80);
+    if (!m && name.length < 2) throw new Oops("Please type the person's first and last name.");
+    if (!m) {
+      const [last] = await sql`select sent_at from personal_sends where email = ${email} and invite and opened_at is null and sent_at is not null order by sent_at desc limit 1`;
+      if (last && Date.now() - new Date(last.sent_at).getTime() < GAP_DAYS * 86400000) {
+        const ok = new Date(new Date(last.sent_at).getTime() + GAP_DAYS * 86400000);
+        const day = (d: Date) => d.toLocaleDateString("en-US", { timeZone: TZ, month: "long", day: "numeric" });
+        throw new Oops(`This person was sent a prayer on ${day(new Date(last.sent_at))} and has not opened it yet. So no one feels pestered, you can send them another prayer starting ${day(ok)}.`);
+      }
+    }
+    const loc = m ? null : await teamOk(b.loc, "loc"), ent = m ? null : await teamOk(b.ent, "ent"), part = m ? null : await teamOk(b.part, "part");
+    const [ps] = await sql`insert into personal_sends (prayer_id, invite, name, email, loc_team, ent_team, part_team, member_id, email_subject, email_text, sent_at)
+      values (${id}, ${!m}, ${name}, ${email}, ${loc}, ${ent}, ${part}, ${m ? m.id : null}, ${clean(b.email_subject, 150)}, ${cleanText(b.email_text, 3000)}, now())
+      returning key, name, email, email_subject, email_text`;
+    const n = await emailPersonal(ps);
+    if (!n) throw new Oops("The email could not be sent. Please check Email History.");
+    return { ok: true, invite: !m, name };
+  },
+
+  // Invitation results: each person sent a prayer before they were a Prayer Partner.
+  async admin_invites(b) {
+    await requireAdmin(b.token);
+    const rows = await sql`select distinct on (s.email) s.email, s.name, s.sent_at, s.reminded_at,
+        (select max(x.sent_at) from personal_sends x where x.email = s.email and x.invite) as last_sent,
+        (select count(*) from personal_sends x where x.email = s.email and x.invite)::int as times,
+        exists (select 1 from personal_sends x where x.email = s.email and x.invite and x.opened_at is not null) as opened,
+        m.joined_at, m.left_at, (n.email is not null) as said_no
+      from personal_sends s left join members m on m.email = s.email left join no_email n on n.email = s.email
+      where s.invite and s.sent_at is not null order by s.email, s.sent_at`;
+    // Email problems (typos, full mailboxes that bounce, spam reports) come from Brevo.
+    const problems = new Map<string, string>();
+    const key = env("BREVO_API_KEY");
+    if (key) {
+      try {
+        const r = await fetch("https://api.brevo.com/v3/smtp/blockedContacts?limit=100&sort=desc", { headers: { "api-key": key, accept: "application/json" } });
+        if (r.ok) for (const c of (await r.json()).contacts ?? []) problems.set(String(c.email).toLowerCase(), c.reason?.message || c.reason?.code || "Email problem");
+      } catch (_) { /* the page still works without this */ }
+    }
+    const people = rows.map((r) => {
+      const problem = problems.get(r.email) || "";
+      const status = r.said_no || r.left_at ? "no" : r.joined_at ? "joined" : problem ? "problem" : "waiting";
+      return { name: r.name, email: r.email, first_sent: r.sent_at, last_sent: r.last_sent, times: r.times, reminded_at: r.reminded_at, joined_at: r.joined_at, status, problem };
+    });
+    return { people };
+  },
+
   async admin_remove(b) {
     await requireAdmin(b.token);
     await sql`update members set left_at = now() where id = ${clean(b.id, 60)}`;
@@ -763,6 +883,15 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     }
     const againDue = await sql`select id from prayer_sends where sent_at is null and send_at <= now() order by send_at`;
     for (const s of againDue) await sendAgain(s.id);
+    // One gentle reminder, a week after an invitation that was not opened.
+    const remind = await sql`select s.id, s.key, s.name, s.email, s.email_subject, s.email_text from personal_sends s
+      where s.invite and s.sent_at < now() - interval '7 days' and s.sent_at > now() - interval '30 days'
+        and s.opened_at is null and s.reminded_at is null
+        and not exists (select 1 from members m where m.email = s.email)
+        and not exists (select 1 from no_email n where n.email = s.email)
+        and not exists (select 1 from personal_sends x where x.email = s.email and x.id <> s.id and x.sent_at > s.sent_at)
+      limit 50`;
+    for (const r of remind) { await sql`update personal_sends set reminded_at = now() where id = ${r.id}`; await emailPersonal(r as never, true); }
     const a2 = await sql`select id, prayer_id, round from prayer_sends where sent_at is not null and not summary2_sent
       and now() >= ((date_trunc('day', sent_at at time zone ${TZ}) + interval '1 day 7 hours') at time zone ${TZ})`;
     for (const s of a2) {
