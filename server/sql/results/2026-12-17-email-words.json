@@ -1,0 +1,1 @@
+[{"table_name":"prayer_sends","column_name":"email_subject"},{"table_name":"prayer_sends","column_name":"email_text"},{"table_name":"prayers","column_name":"email_subject"},{"table_name":"prayers","column_name":"email_text"}]
