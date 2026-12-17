@@ -101,7 +101,8 @@ const note = html => { $('#note').innerHTML = html; showOnly('note'); };
 // ---------- read the link, then tidy the address bar so the personal key is not copied by accident
 const qs = new URLSearchParams(location.search);
 if (qs.get('k')) store.set('ps_key', qs.get('k'));
-const wantPrayer = Number(qs.get('p')) || null;
+let wantPrayer = Number(qs.get('p')) || null;
+const sendKey = qs.get('s') || '';   // a prayer Coach Ty sent to this one person (it may also be their invitation)
 const wantLeave = qs.get('leave') === '1';
 const wantBq = Number(qs.get('bq')) || 0;   // from a reply email: open that question
 const teamSlug = qs.get('team') || '';
@@ -496,7 +497,18 @@ $('#resendForm').onsubmit = async e => {
 };
 
 // ---------- start
+let welcomeName = '';
 async function load(){
+  if (sendKey && !load.sentDone){
+    showOnly('loading');
+    try {
+      const r = await api('personal_open', {s:sendKey, leave:wantLeave});
+      load.sentDone = true;
+      if (r.declined) return note(`<h2>You will not receive more emails</h2><p>Prayer Shield will not email you again. Thank you, and God bless you.</p>`);
+      key = r.key; store.set('ps_key', key); wantPrayer = r.prayer;
+      if (r.welcome) welcomeName = r.name || 'friend';
+    } catch(e){ load.sentDone = true; if (!key) return note(`<h2>This link is not working</h2><div class="err">${esc(e.message)}</div>`); }
+  }
   if (!key) return showJoin();
   showOnly('loading');
   try {
@@ -505,6 +517,9 @@ async function load(){
     data.prayers.forEach(PS.norm);
     current = data.prayers.find(p => p.id === wantPrayer) || data.prayers[0] || null;
     showOnly('member'); renderMember();
+    if (welcomeName){ const w = document.createElement('div'); w.className = 'msg'; w.style.margin = '0 0 12px';
+      w.innerHTML = `<strong>Welcome to the Shield Team, ${esc(welcomeName)}!</strong> Thank you for praying. A few times a week, you will receive a short prayer by email.`;
+      $('#member').prepend(w); welcomeName = ''; }
     if (wantLeave){ memberPage('settings'); askLeave($('#leaveBox')); }
     else if (wantBq >= 1 && wantBq <= 12) bqView(wantBq - 1);
   } catch(e){

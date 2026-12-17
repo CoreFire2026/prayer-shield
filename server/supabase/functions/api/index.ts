@@ -134,7 +134,7 @@ async function sendAgain(sendId: number) {
 }
 
 // Send a prayer to one person. The link uses the sending's own key (?s=), so it works before they are a Prayer Partner.
-async function emailPersonal(ps: { key: string; name: string; email: string; email_subject: string; email_text: string }, reminder = false) {
+async function emailPersonal(ps: { key: string; name: string; email: string; email_subject: string; email_text: string }, reminder = false, base = SITE) {
   const subject = reminder ? USUAL.reminderSubject : (ps.email_subject || USUAL.personalSubject);
   const html = emailHtml({
     heading: esc(subject),
@@ -143,7 +143,7 @@ async function emailPersonal(ps: { key: string; name: string; email: string; ema
     link: "{{ params.link }}",
   });
   return sendEmails(reminder ? "personal reminder" : "personal prayer", subject, html,
-    [{ email: ps.email, name: ps.name, params: { link: `${SITE}/?s=${ps.key}`, leave: `${SITE}/?s=${ps.key}&leave=1` } }]);
+    [{ email: ps.email, name: ps.name, params: { link: `${base}/?s=${ps.key}`, leave: `${base}/?s=${ps.key}&leave=1` } }]);
 }
 const GAP_DAYS = 60;   // an invitation that was not opened: wait this long before sending that person another prayer
 
@@ -756,7 +756,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const [ps] = await sql`insert into personal_sends (prayer_id, invite, name, email, loc_team, ent_team, part_team, member_id, email_subject, email_text, sent_at)
       values (${id}, ${!m}, ${name}, ${email}, ${loc}, ${ent}, ${part}, ${m ? m.id : null}, ${clean(b.email_subject, 150)}, ${cleanText(b.email_text, 3000)}, now())
       returning key, name, email, email_subject, email_text`;
-    const n = await emailPersonal(ps);
+    const n = await emailPersonal(ps, false, b.practice ? SITE + "/test" : SITE);   // from the practice admin, the link opens the practice app
     if (!n) throw new Oops("The email could not be sent. Please check Email History.");
     return { ok: true, invite: !m, name };
   },

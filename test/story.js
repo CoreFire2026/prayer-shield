@@ -60,6 +60,7 @@ PS.entryBlock = (e, admin, rankButtons, clampLong, mine) => {
       <p class="etext${long ? ' clampL' : ''}">${esc(e.what).replace(/\n/g,'<br>')}</p>${long ? `<button class="linkb" data-more="1">Read more ↓</button>` : ''}
       ${details.length ? `<dl class="dets">${details.map(d => `<dt>${d[0]}</dt><dd>${esc(d[1])}</dd>`).join('')}</dl>` : ''}
       ${admin && !mine ? `<p class="small muted">${e.share ? 'Prayer Partners can see this entry.' : '🔒 Only you can see this entry.'}</p>` : ''}
+      ${admin && !mine && e.prayed_before != null ? `<p class="small muted">🙏 ${e.prayed_before} prayer${e.prayed_before === 1 ? '' : 's'} prayed since the entry before this one. Only you see this.</p>` : ''}
     </div>
     ${!admin ? '' : `<div class="rankbox"><strong>Importance: ${e.imp} of 10</strong>
       ${rankButtons ? `<p class="small muted" style="margin:2px 0 8px">Tap a number to change it. Changes are saved with the date.</p><div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-r="${n}" aria-pressed="${n === e.imp}">${n}</button>`).join('')}</div>` : ''}
