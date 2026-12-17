@@ -71,6 +71,17 @@ const personal = (m: { key: string }, extra = "") => ({
   link: `${SITE}/?k=${m.key}${extra}`,
   leave: `${SITE}/?k=${m.key}&leave=1`,
 });
+// Words Coach Ty types for an email: safe HTML, line breaks kept, and no "{{" that Brevo would read as code.
+const emailWords = (t: string) => esc(t).replace(/[{}]/g, (c) => (c === "{" ? "&#123;" : "&#125;")).replace(/\n/g, "<br>");
+// The usual words. The admin page starts each box with these same words; empty boxes fall back to them.
+const USUAL = {
+  prayerSubject: "A new prayer for CoreFire is ready",
+  prayerText: "Thank you for standing with us on the Shield Team. A new prayer is waiting for you.\n\nTapping the button opens the prayer.",
+  againSubject: "Let’s pray again for CoreFire",
+  againText: "Thank you for standing with us on the Shield Team. We are bringing this prayer back to the top, and we would love for you to pray it with us again.\n\nTapping the button opens the prayer.",
+  inviteSubject: "You are invited to the Shield Team",
+  inviteText: "Coach Ty Cobb invited you to join the Shield Team, a group of Prayer Partners who pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.\n\nTap the button below to see Prayer Shield. If you would rather not take part, tap Unsubscribe at the bottom of this email.",
+};
 const firstName = (n: string) => n.split(/\s+/)[0].replace(/[<>{}]/g, "");
 
 async function emailLink(m: { key: string; name: string; email: string }, welcome: boolean) {
@@ -87,32 +98,34 @@ async function emailLink(m: { key: string; name: string; email: string }, welcom
 }
 
 async function sendPrayer(id: number) {
-  const [p] = await sql`update prayers set sent_at = now(), last_sent_at = now() where id = ${id} and sent_at is null returning id`;
+  const [p] = await sql`update prayers set sent_at = now(), last_sent_at = now() where id = ${id} and sent_at is null returning id, email_subject, email_text`;
   if (!p) return 0;
   const ms = await sql`select key, name, email from members where left_at is null`;
+  const subject = p.email_subject || USUAL.prayerSubject;
   const html = emailHtml({
-    heading: "A new prayer for CoreFire is ready",
-    text: "Thank you for standing with us on the Shield Team. A new prayer is waiting for you.<br><br>Tapping the button opens the prayer.",
+    heading: esc(subject),
+    text: emailWords(p.email_text || USUAL.prayerText),
     button: "Open Today’s Prayer",
     link: "{{ params.link }}",
   });
-  return sendEmails("prayer", "A new prayer for CoreFire is ready", html,
+  return sendEmails("prayer", subject, html,
     ms.map((m) => ({ email: m.email, name: m.name, params: personal(m as { key: string }, `&p=${id}`) })));
 }
 
 // Send a prayer again: the same prayer request, a new round of counting.
 async function sendAgain(sendId: number) {
-  const [s] = await sql`update prayer_sends set sent_at = now() where id = ${sendId} and sent_at is null returning prayer_id, round`;
+  const [s] = await sql`update prayer_sends set sent_at = now() where id = ${sendId} and sent_at is null returning prayer_id, round, email_subject, email_text`;
   if (!s) return 0;
   await sql`update prayers set round = ${s.round}, last_sent_at = now() where id = ${s.prayer_id}`;
   const ms = await sql`select key, name, email from members where left_at is null`;
+  const subject = s.email_subject || USUAL.againSubject;
   const html = emailHtml({
-    heading: "Let’s pray again for CoreFire",
-    text: "Thank you for standing with us on the Shield Team. We are bringing this prayer back to the top, and we would love for you to pray it with us again.<br><br>Tapping the button opens the prayer.",
+    heading: esc(subject),
+    text: emailWords(s.email_text || USUAL.againText),
     button: "Open the Prayer",
     link: "{{ params.link }}",
   });
-  return sendEmails("prayer again", "Let’s pray again for CoreFire", html,
+  return sendEmails("prayer again", subject, html,
     ms.map((m) => ({ email: m.email, name: m.name, params: personal(m as { key: string }, `&p=${s.prayer_id}`) })));
 }
 
@@ -223,7 +236,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-16 edit" }; },
+  async ping() { return { ok: true, version: "2026-12-17 email words" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -320,7 +333,8 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     if (!request) throw new Oops("Please write the specific request (part 3).");
     const when = b.send_at ? new Date(String(b.send_at)) : new Date();
     if (isNaN(when.getTime())) throw new Oops("Please check the send time.");
-    const [p] = await sql`insert into prayers (thanks, protection, request, verse, send_at) values (${thanks}, ${protection}, ${request}, ${verse}, ${when}) returning id`;
+    const eSub = clean(b.email_subject, 150), eText = cleanText(b.email_text, 3000);
+    const [p] = await sql`insert into prayers (thanks, protection, request, verse, send_at, email_subject, email_text) values (${thanks}, ${protection}, ${request}, ${verse}, ${when}, ${eSub}, ${eText}) returning id`;
     if (when.getTime() <= Date.now() + 60_000) {
       const n = await sendPrayer(p.id);
       return { id: p.id, sent: n };
@@ -524,8 +538,9 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     if (w.n) throw new Oops("This prayer is already scheduled to be sent again.");
     const when = b.send_at ? new Date(String(b.send_at)) : new Date();
     if (isNaN(when.getTime())) throw new Oops("Please check the date and time.");
-    const [s] = await sql`insert into prayer_sends (prayer_id, round, send_at)
-      values (${id}, (select coalesce(max(round), 1) + 1 from prayer_sends where prayer_id = ${id}), ${when}) returning id`;
+    const eSub = clean(b.email_subject, 150), eText = cleanText(b.email_text, 3000);
+    const [s] = await sql`insert into prayer_sends (prayer_id, round, send_at, email_subject, email_text)
+      values (${id}, (select coalesce(max(round), 1) + 1 from prayer_sends where prayer_id = ${id}), ${when}, ${eSub}, ${eText}) returning id`;
     if (when.getTime() <= Date.now() + 60000) return { sent: await sendAgain(s.id) };
     return { scheduled: when.toISOString() };
   },
@@ -669,13 +684,14 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const [m] = old
       ? await sql`update members set left_at = null, name = ${name}, loc_team = ${loc}, ent_team = ${ent}, part_team = ${part} where email = ${email} returning key, name, email`
       : await sql`insert into members (name, email, loc_team, ent_team, part_team, joined_via) values (${name}, ${email}, ${loc}, ${ent}, ${part}, 'added by Coach Ty') returning key, name, email`;
+    const subject = clean(b.email_subject, 150) || USUAL.inviteSubject;
     const html = emailHtml({
-      heading: "You are invited to the Shield Team",
-      text: `Coach Ty Cobb invited you to join the Shield Team, a group of Prayer Partners who pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.<br><br>Tap the button below to see Prayer Shield. If you would rather not take part, tap Unsubscribe at the bottom of this email.`,
+      heading: esc(subject),
+      text: emailWords(cleanText(b.email_text, 3000) || USUAL.inviteText),
       button: "Open Prayer Shield",
       link: "{{ params.link }}",
     });
-    await sendEmails("invite", "You are invited to pray for CoreFire", html, [{ email: m.email, name: m.name, params: personal(m as { key: string }) }]);
+    await sendEmails("invite", subject, html, [{ email: m.email, name: m.name, params: personal(m as { key: string }) }]);
     return { ok: true };
   },
 
