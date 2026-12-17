@@ -19,6 +19,7 @@ Coach Ty Cobb (founder of CoreFire) types rough ideas in chat. Claude turns them
 6. Record decisions in the CoreFire App Master Document (next version number, Word only).
 
 ## Other notes
+- Nightly backups: private repository CoreFire2026/prayer-shield-backups. Its "Nightly backup" workflow (about 2:17 a.m. Central) copies each table to `data/*.json` via the Supabase Management API (secret SUPABASE_ACCESS_TOKEN in that repo), then test-restores into an empty Postgres and checks row counts. Git history keeps each night. Never make that repository public. Plan: move to Supabase Pro (daily backups, no pausing) once the Shield Team depends on the app.
 - The old Netlify site (calm-sundae-2d2f44.netlify.app) is retired; do not use it.
 - Email: Brevo, sender tcobb@haveastandard.com. Domain authentication for haveastandard.com was pending at Network Solutions as of December 16, 2026.
 - Admin page: /admin.html (PIN login).
