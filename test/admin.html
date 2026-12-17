@@ -29,6 +29,7 @@
 .pin input{text-align:center;font-size:28px;letter-spacing:12px}
 #qrBox{display:flex;justify-content:center;margin:12px 0}
 #qrBox svg{background:#fff;padding:6px;border-radius:8px}
+.emailbox{background:#faf7f4;border:1px solid #e6dfd9;border-radius:12px;padding:12px 14px;margin:16px 0 6px}
 </style>
 </head>
 <body>
@@ -76,6 +77,31 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const GROUPS = [['loc','Location teams'],['ent','Gospel Entertainment teams'],['part','Partner teams']];
 // Parts 1 and 2 of each new prayer start with these words. Coach Ty can change them for any prayer.
 const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire.';
+// The usual email words (the server uses the same words if a box is left empty).
+const USUAL = {
+  prayer: ['A new prayer for CoreFire is ready', 'Thank you for standing with us on the Shield Team. A new prayer is waiting for you.\n\nTapping the button opens the prayer.', 'Open Today’s Prayer'],
+  again: ['Let’s pray again for CoreFire', 'Thank you for standing with us on the Shield Team. We are bringing this prayer back to the top, and we would love for you to pray it with us again.\n\nTapping the button opens the prayer.', 'Open the Prayer'],
+  invite: ['You are invited to the Shield Team', 'Coach Ty Cobb invited you to join the Shield Team, a group of Prayer Partners who pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.\n\nTap the button below to see Prayer Shield. If you would rather not take part, tap Unsubscribe at the bottom of this email.', 'Open Prayer Shield'],
+};
+// Email boxes: a title and a message that start with the usual words, plus "See the email".
+const emailBoxes = (id, kind, intro) => `<div class="emailbox"><strong>${intro}</strong>
+  <p class="small muted" style="margin:2px 0 8px">These are your usual words. Change them or add to them when you want to. The red button and the Unsubscribe link are added automatically.</p>
+  <label for="${id}S">Email title</label><input id="${id}S" value="${esc(USUAL[kind][0])}">
+  <label for="${id}T">Email message</label><textarea id="${id}T" style="min-height:180px">${esc(USUAL[kind][1])}</textarea>
+  <button class="sec" type="button" id="${id}See" style="width:100%;margin-top:8px">See the email</button><div id="${id}Box"></div></div>`;
+const emailLook = (title, text, button) => `<div style="margin-top:10px;border-radius:14px;overflow:hidden;border:1px solid #ddd;background:#f4f1ee;padding:10px">
+  <div style="background:#141313;color:#fff;border-radius:12px 12px 0 0;padding:12px 16px;font-weight:bold;font-size:18px">CoreFire Prayer Shield</div>
+  <div style="background:#fff;border-radius:0 0 12px 12px;padding:18px 16px;text-align:center"><div style="font-size:20px;font-weight:bold;margin-bottom:10px">${esc(title)}</div>
+  <div style="text-align:left;font-size:17px;line-height:1.5;margin-bottom:16px">${esc(text).replace(/\n/g,'<br>')}</div>
+  <span style="display:inline-block;background:#c8202a;color:#fff;font-weight:bold;padding:12px 22px;border-radius:12px">${esc(button)}</span></div>
+  <div class="small muted" style="text-align:center;margin-top:8px">CoreFire Prayer Shield · The Shield Team · Unsubscribe</div></div>`;
+const wireEmail = (id, kind) => {
+  $('#' + id + 'See').onclick = () => { const box = $('#' + id + 'Box');
+    if (box.innerHTML){ box.innerHTML = ''; $('#' + id + 'See').textContent = 'See the email'; return; }
+    box.innerHTML = `<p class="small muted" style="margin:10px 0 0">Email subject: <strong>${esc($('#' + id + 'S').value.trim() || USUAL[kind][0])}</strong></p>` + emailLook($('#' + id + 'S').value.trim() || USUAL[kind][0], $('#' + id + 'T').value.trim() || USUAL[kind][1], USUAL[kind][2]);
+    $('#' + id + 'See').textContent = 'Hide the email'; };
+  return () => ({email_subject: $('#' + id + 'S').value.trim(), email_text: $('#' + id + 'T').value.trim()});
+};
 const DEF_PROTECT = 'We ask for Your protection over this work, over the young people it will reach, and over everyone who serves. Guard us against the plans of the enemy, and let no scheme of darkness stand against what You are building.';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 let token = store.get('ps_admin');
@@ -137,10 +163,12 @@ const A = {
       <label for="nR">3. The specific request</label><textarea id="nR" placeholder="Example: Give CoreFire favor with the Dallas city council next week."></textarea>
       <p class="small muted">Tip: tap the microphone on your phone’s keyboard to speak instead of typing.</p>
       <label for="nVerse">Bible verse (optional)</label><input id="nVerse">
+      ${emailBoxes('nE', 'prayer', 'The email that brings Prayer Partners to this prayer')}
       <label for="nWhen">When to send</label><select id="nWhen"><option value="now">Send now</option><option value="t7">Tomorrow at 7:00 a.m.</option><option value="pick">Pick a day and time</option></select>
       <input id="nPick" type="datetime-local" class="hide" style="margin-top:8px">
       <div class="row" style="margin-top:16px"><button class="sec" id="nPrev">Preview</button><button class="pri" id="nSend">Send</button></div><div id="nOut"></div>`);
     $('#nWhen').onchange = () => { $('#nPick').classList.toggle('hide', $('#nWhen').value !== 'pick'); if (!$('#nPick').value) $('#nPick').value = localInput(tomorrow7()); };
+    const mail = wireEmail('nE', 'prayer');
     const get = () => ({thanks:$('#nT').value.trim(), protection:$('#nP').value.trim(), request:$('#nR').value.trim(), verse:$('#nVerse').value.trim()});
     $('#nPrev').onclick = () => { const g = get(); $('#nOut').innerHTML = `<div class="card prayer rb"><div class="when">Preview: what Prayer Partners will see</div>${PS.prayerBody({...g, request: g.request || 'Your specific request will appear here.'})}</div>`; };
     $('#nSend').onclick = async () => {
@@ -149,7 +177,7 @@ const A = {
       const send_at = w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#nPick').value)).toISOString();
       if (!$('#nSend').dataset.sure){ $('#nSend').dataset.sure = 1; $('#nSend').textContent = w === 'now' ? 'Tap again to send to everyone' : 'Tap again to schedule'; return; }
       $('#nSend').disabled = true;
-      try { const r = await api('admin_post', {...g, send_at});
+      try { const r = await api('admin_post', {...g, ...mail(), send_at});
         $('#nOut').innerHTML = r.scheduled ? `<div class="msg" style="margin-top:14px">Scheduled for ${esc(fmtT(r.scheduled))}. You can cancel it from Admin home until then.</div>`
           : `<div class="msg" style="margin-top:14px">Sent. ${r.sent} Prayer Partners received it by email. It now appears in Prayer Requests, where you can add entries over time. Your summary arrives in about three hours.</div>`;
       } catch(e){ fail($('#nOut'), e); $('#nSend').disabled = false; }
@@ -238,6 +266,7 @@ const A = {
         ${r.pending.length ? `<p class="small" style="margin:0">Scheduled to send again: ${esc(fmtT(r.pending[0].send_at))} <button class="sec" id="agCancel" style="min-height:40px;padding:4px 12px">Cancel</button></p>`
         : `<select id="agWhen"><option value="now">Send this prayer again now</option><option value="t7">Send again tomorrow at 7:00 a.m.</option><option value="pick">Pick a day and time</option></select>
            <input id="agPick" type="datetime-local" class="hide" style="margin-top:8px">
+           <details style="margin-top:8px"><summary>▸ The email for this sending</summary>${emailBoxes('agE', 'again', 'The email that brings Prayer Partners back to this prayer')}</details>
            <button class="sec" id="agGo" style="width:100%;margin-top:8px">↻ Send this prayer again</button>`}
         <div id="agOut"></div></div>
       <div class="rankbox"><strong>Top 5 spot: ${r.prayer.top_spot ? r.prayer.top_spot : 'none'}</strong>
@@ -257,12 +286,13 @@ const A = {
     // Send the same prayer again: one prayer request, a new count for each sending.
     if ($('#agCancel')) $('#agCancel').onclick = async () => { await api('admin_resend_cancel', {id:r.pending[0].id}); A.request(id); };
     if ($('#agGo')){
+      const agMail = wireEmail('agE', 'again');
       $('#agWhen').onchange = () => { $('#agPick').classList.toggle('hide', $('#agWhen').value !== 'pick'); if (!$('#agPick').value) $('#agPick').value = localInput(tomorrow7()); };
       $('#agGo').onclick = async () => {
         const w = $('#agWhen').value;
         if (!$('#agGo').dataset.sure){ $('#agGo').dataset.sure = 1; $('#agGo').textContent = w === 'now' ? 'Tap again to send to everyone' : 'Tap again to schedule'; return; }
         $('#agGo').disabled = true;
-        try { const x = await api('admin_resend', {id, send_at: w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#agPick').value)).toISOString()});
+        try { const x = await api('admin_resend', {id, ...agMail(), send_at: w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#agPick').value)).toISOString()});
           A.request(id).then(() => { $('#agOut').innerHTML = `<div class="msg" style="margin-top:10px">${x.scheduled ? 'Scheduled for ' + esc(fmtT(x.scheduled)) + '.' : 'Sent again to ' + x.sent + ' Prayer Partners. It is back at the top of their prayers.'}</div>`; });
         } catch(e){ fail($('#agOut'), e); $('#agGo').disabled = false; }
       };
@@ -397,12 +427,14 @@ const A = {
       <label for="aLoc">Location team</label><select id="aLoc">${teamOpts('loc')}</select>
       <label for="aEnt">Gospel Entertainment team</label><select id="aEnt">${teamOpts('ent')}</select>
       <label for="aPart">Partner team</label><select id="aPart">${teamOpts('part')}</select>
+      ${emailBoxes('aE', 'invite', 'The invitation email')}
       <button class="sec" id="aSend" style="margin-top:14px">Send invite email</button><div id="aOut"></div>`);
     const draw = () => { const url = site + '/' + ($('#iT').value ? '?team=' + $('#iT').value : ''); $('#iLink').textContent = url;
       try { const q = qrcode(0,'M'); q.addData(url); q.make(); $('#qrBox').innerHTML = q.createSvgTag({cellSize:6, margin:2}); } catch(e){ $('#qrBox').textContent = ''; } };
     $('#iT').onchange = draw; draw();
     $('#iCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#iLink').textContent); $('#iMsg').textContent = 'Copied. Paste it into a text message or email.'; } catch(e){ $('#iMsg').textContent = 'Press and hold the link above to copy it.'; } };
-    $('#aSend').onclick = async () => { try { await api('admin_add_member', {name:$('#aName').value, email:$('#aEmail').value, loc:$('#aLoc').value, ent:$('#aEnt').value, part:$('#aPart').value}); $('#aOut').innerHTML = `<div class="msg" style="margin-top:14px">Invitation sent to ${esc($('#aEmail').value)}.</div>`; $('#aName').value = $('#aEmail').value = ''; } catch(e){ fail($('#aOut'), e); } };
+    const inviteMail = wireEmail('aE', 'invite');
+    $('#aSend').onclick = async () => { try { await api('admin_add_member', {name:$('#aName').value, email:$('#aEmail').value, loc:$('#aLoc').value, ent:$('#aEnt').value, part:$('#aPart').value, ...inviteMail()}); $('#aOut').innerHTML = `<div class="msg" style="margin-top:14px">Invitation sent to ${esc($('#aEmail').value)}.</div>`; $('#aName').value = $('#aEmail').value = ''; } catch(e){ fail($('#aOut'), e); } };
   },
   async members(){
     const r = await api('admin_members');
