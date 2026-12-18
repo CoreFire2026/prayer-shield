@@ -11,6 +11,7 @@
 <meta property="og:type" content="website">
 <meta name="description" content="CoreFire Prayer Shield: the Shield Team praying for CoreFire.">
 <meta name="apple-mobile-web-app-title" content="Prayer Shield">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -437,7 +438,7 @@ function memberPage(k){
     // Give the phone a home screen setup that opens with this person's key, so the icon stays signed in.
     try {
       const abs = u => new URL(u, location.href).href;
-      const man = {name:'CoreFire Prayer Shield', short_name:'Prayer Shield', display:'browser', background_color:'#141313', theme_color:'#141313',
+      const man = {name:'CoreFire Prayer Shield', short_name:'Prayer Shield', display:'standalone', background_color:'#141313', theme_color:'#141313',
         start_url: abs('./?k=' + encodeURIComponent(key)), scope: abs('./'),
         icons:[{src:abs('icon-192.png'),sizes:'192x192',type:'image/png'},{src:abs('icon-512.png'),sizes:'512x512',type:'image/png'}]};
       const link = document.querySelector('link[rel=manifest]');

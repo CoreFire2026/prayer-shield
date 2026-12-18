@@ -1,7 +1,7 @@
 {
   "name": "CoreFire Prayer Shield",
   "short_name": "Prayer Shield",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#141313",
   "theme_color": "#141313",
   "icons": [
