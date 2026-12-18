@@ -26,3 +26,4 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   addEventListener('pageshow', e => { if (e.persisted) check(); });
 })();
+// Version files are written by .github/workflows/version.yml after each change.
