@@ -25,5 +25,8 @@
   check();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   addEventListener('pageshow', e => { if (e.persisted) check(); });
+  addEventListener('focus', check);
+  // Some phones do not announce that an app came back on screen, so also check every 2 minutes while it is showing.
+  setInterval(() => { if (document.visibilityState === 'visible') check(); }, 120000);
 })();
 // Version files are written by .github/workflows/version.yml after each change.
