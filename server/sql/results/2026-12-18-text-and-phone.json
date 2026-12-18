@@ -1,0 +1,1 @@
+[{"table_name":"members","column_name":"email","is_nullable":"YES"},{"table_name":"members","column_name":"phone","is_nullable":"NO"},{"table_name":"personal_sends","column_name":"email","is_nullable":"YES"},{"table_name":"personal_sends","column_name":"phone","is_nullable":"NO"},{"table_name":"personal_sends","column_name":"via","is_nullable":"NO"}]
