@@ -23,3 +23,8 @@ Coach Ty Cobb (founder of CoreFire) types rough ideas in chat. Claude turns them
 - The old Netlify site (calm-sundae-2d2f44.netlify.app) is retired; do not use it.
 - Email: Brevo, sender tcobb@haveastandard.com. Domain haveastandard.com authenticated in Brevo on December 17, 2026 (DKIM brevo1/brevo2 CNAMEs and DMARC p=none added at Network Solutions by Brevo automatic setup; existing Outlook/Barracuda SPF and MX untouched).
 - Admin page: /admin.html (PIN login).
+- Personal sendings (Dec 17, 2026): "Send this prayer to one person" (tables personal_sends, no_email; actions admin_personal_send, personal_open, admin_invites). For someone new, the prayer is the invitation: tapping ?s=KEY opens it, counts it, and adds them as a member. One reminder after 7 days; 60-day gap before another prayer to an unopened invitee. Ty decided: no part 3 in the email, no "you will join" line, no "just this one" link at launch.
+- Email words are changeable per email (email_subject/email_text on prayers and prayer_sends); empty means the usual words (USUAL in the server and in admin.html).
+- Logo: brand/ folder (gold-border shield + flame). Home-screen icons are drawn from brand/prayer-shield-logo.svg.
+- Three "(Sample)" prayer requests (Top 1-3) were added Dec 17, 2026 for testing. Delete them (and their entries) before launch.
+- Workflow with Ty: discuss when he asks; build in test/; he approves; "make it live" at the end of a session; then a new Master Document version. Show content in chat before adding it; never send a prayer email unless Ty says "send it".
