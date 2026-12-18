@@ -104,7 +104,7 @@ async function emailLink(m: { key: string; name: string; email: string }, welcom
 async function sendPrayer(id: number) {
   const [p] = await sql`update prayers set sent_at = now(), last_sent_at = now() where id = ${id} and sent_at is null returning id, email_subject, email_text`;
   if (!p) return 0;
-  const ms = await sql`select key, name, email from members where left_at is null`;
+  const ms = await sql`select key, name, email from members where left_at is null and email is not null`;
   const subject = p.email_subject || USUAL.prayerSubject;
   const html = emailHtml({
     heading: esc(subject),
@@ -121,7 +121,7 @@ async function sendAgain(sendId: number) {
   const [s] = await sql`update prayer_sends set sent_at = now() where id = ${sendId} and sent_at is null returning prayer_id, round, email_subject, email_text`;
   if (!s) return 0;
   await sql`update prayers set round = ${s.round}, last_sent_at = now() where id = ${s.prayer_id}`;
-  const ms = await sql`select key, name, email from members where left_at is null`;
+  const ms = await sql`select key, name, email from members where left_at is null and email is not null`;
   const subject = s.email_subject || USUAL.againSubject;
   const html = emailHtml({
     heading: esc(subject),
@@ -205,7 +205,7 @@ async function memberByKey(key: unknown) {
 const curRound = (prayerId: number) => sql`(select round from prayers where id = ${prayerId})`;
 async function coverage(prayerId: number, round?: number) {
   const rd = round ?? (await sql`select round from prayers where id = ${prayerId}`)[0]?.round ?? 1;
-  const [r] = await sql`select (select count(*) from members where left_at is null)::int as total,
+  const [r] = await sql`select (select count(*) from members where left_at is null and email is not null)::int as total,
     (select count(*) from opens o join members m on m.id = o.member_id where o.prayer_id = ${prayerId} and o.round = ${rd} and m.left_at is null)::int as prayed`;
   return { total: r.total as number, prayed: r.prayed as number, pct: r.total ? Math.round((r.prayed * 100) / r.total) : 0 };
 }
@@ -269,7 +269,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-17 personal prayers" }; },
+  async ping() { return { ok: true, version: "2026-12-18 text from my phone" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -313,17 +313,22 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async personal_open(b) {
     const [ps] = await sql`select * from personal_sends where key = ${clean(b.s, 80)}`;
     if (!ps) throw new Oops("This link is no longer active. Please ask Coach Ty for a new one.");
-    let [m] = ps.member_id ? await sql`select * from members where id = ${ps.member_id}` : await sql`select * from members where email = ${ps.email}`;
+    let [m] = ps.member_id ? await sql`select * from members where id = ${ps.member_id}`
+      : ps.email ? await sql`select * from members where email = ${ps.email}` : [];
+    // Texted without an email: the same person tapping a second texted prayer is matched by phone, or by an earlier texted prayer with the same name.
+    if (!m && !ps.email && ps.phone) [m] = await sql`select * from members where phone = ${ps.phone}`;
+    if (!m && !ps.email) [m] = await sql`select m.* from personal_sends x join members m on m.id = x.member_id
+      where x.via = 'text' and x.joined_here and lower(x.name) = lower(${ps.name}) and m.email is null limit 1`;
     if (b.leave) {
       if (m && !m.left_at) return { key: m.key, prayer: ps.prayer_id, leave: true };
-      await sql`insert into no_email (email, why) values (${ps.email}, 'unsubscribe from a personal prayer') on conflict do nothing`;
+      if (ps.email) await sql`insert into no_email (email, why) values (${ps.email}, 'unsubscribe from a personal prayer') on conflict do nothing`;
       return { declined: true };
     }
     let welcome = false;
     if (!m) {
-      [m] = await sql`insert into members (name, email, loc_team, ent_team, part_team, joined_via)
-        values (${ps.name}, ${ps.email}, ${ps.loc_team}, ${ps.ent_team}, ${ps.part_team}, 'invited with a prayer') returning *`;
-      await sql`delete from no_email where email = ${ps.email}`;
+      [m] = await sql`insert into members (name, email, phone, loc_team, ent_team, part_team, joined_via)
+        values (${ps.name}, ${ps.email}, ${ps.phone}, ${ps.loc_team}, ${ps.ent_team}, ${ps.part_team}, ${ps.via === "text" ? "texted a prayer" : "invited with a prayer"}) returning *`;
+      if (ps.email) await sql`delete from no_email where email = ${ps.email}`;
       welcome = true;
     }
     await sql`update personal_sends set member_id = ${m.id}, opened_at = coalesce(opened_at, now()),
@@ -374,7 +379,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
       ...(await sql`select s.id, p.request, s.send_at from prayer_sends s join prayers p on p.id = s.prayer_id where s.sent_at is null order by s.send_at`)
         .map((s) => ({ id: s.id, again: true, title: "Again: " + short(s.request), send_at: s.send_at })),
     ];
-    const [{ total }] = await sql`select count(*)::int as total from members where left_at is null`;
+    const [{ total }] = await sql`select count(*)::int as total from members where left_at is null and email is not null`;
     let topTeam = null;
     if (recent[0]) {
       const rows = (await teamRows(recent[0].id)).filter((r) => r.grp === "loc" && r.size >= 3 && r.slug !== "other")
@@ -697,7 +702,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const last4 = prayers.slice(0, 4).map((p) => p.id);
     const quiet = last4.length >= 2 ? await sql`select m.name, coalesce(t.name, 'No location team') as loc from members m
         left join teams t on t.id = m.loc_team
-        where m.left_at is null and m.joined_at < (select min(sent_at) from prayers where id = any(${last4}))
+        where m.left_at is null and m.email is not null and m.joined_at < (select min(sent_at) from prayers where id = any(${last4}))
         and not exists (select 1 from opens o where o.member_id = m.id and o.prayer_id = any(${last4}))
         order by m.name` : [];
     const [big] = await sql`select (select count(*) from members where left_at is null)::int as total,
@@ -723,7 +728,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_members(b) {
     await requireAdmin(b.token);
     const last10 = (await sql`select id from prayers where sent_at is not null order by sent_at desc, id desc limit 10`).map((r) => r.id);
-    const members = await sql`select m.id, m.name, m.email, m.joined_at,
+    const members = await sql`select m.id, m.name, m.email, m.phone, m.joined_at, m.loc_team, m.ent_team, m.part_team,
         l.name as loc, e.name as ent, p.name as part,
         (select count(distinct x.prayer_id) from opens x where x.member_id = m.id and x.prayer_id = any(${last10}))::int as last10
       from members m left join teams l on l.id = m.loc_team left join teams e on e.id = m.ent_team left join teams p on p.id = m.part_team
@@ -736,41 +741,72 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const id = Number(b.prayer);
     const [p] = await sql`select id from prayers where id = ${id} and sent_at is not null`;
     if (!p) throw new Oops("Please choose a prayer request that has already been sent.");
-    const email = clean(b.email, 120).toLowerCase();
-    if (!emailOk(email)) throw new Oops("Please check the email address.");
-    const [m] = await sql`select id, name, left_at from members where email = ${email}`;
-    if (m && m.left_at) throw new Oops(`${m.name} left the Shield Team, so Prayer Shield cannot email them.`);
-    const [no] = await sql`select at from no_email where email = ${email}`;
-    if (no) throw new Oops("This person asked not to receive emails from Prayer Shield, so it cannot email them.");
-    let name = m ? m.name : clean(b.name, 80);
+    const byText = b.via === "text";
+    const email = clean(b.email, 120).toLowerCase() || null;
+    if (email && !emailOk(email)) throw new Oops("Please check the email address, or leave it empty.");
+    if (!email && !byText) throw new Oops("Please type the email address, or use Text it from my phone.");
+    const phone = clean(b.phone, 30);
+    // Is this person already saved? By email first, then by phone number.
+    let [m] = email ? await sql`select id, name, left_at, email from members where email = ${email}` : [];
+    if (!m && phone) [m] = await sql`select id, name, left_at, email from members where phone = ${phone} and phone <> ''`;
+    if (m && m.left_at) throw new Oops(`${m.name} left the Shield Team, so Prayer Shield cannot send them prayers.`);
+    if (email && !byText) {
+      const [no] = await sql`select at from no_email where email = ${email}`;
+      if (no) throw new Oops("This person asked not to receive emails from Prayer Shield, so it cannot email them.");
+    }
+    const name = m ? m.name : clean(b.name, 80);
     if (!m && name.length < 2) throw new Oops("Please type the person's first and last name.");
-    if (!m) {
-      const [last] = await sql`select sent_at from personal_sends where email = ${email} and invite and opened_at is null and sent_at is not null order by sent_at desc limit 1`;
+    if (!m && email && !byText) {
+      const [last] = await sql`select sent_at from personal_sends where email = ${email} and invite and opened_at is null and sent_at is not null and via = 'email' order by sent_at desc limit 1`;
       if (last && Date.now() - new Date(last.sent_at).getTime() < GAP_DAYS * 86400000) {
         const ok = new Date(new Date(last.sent_at).getTime() + GAP_DAYS * 86400000);
         const day = (d: Date) => d.toLocaleDateString("en-US", { timeZone: TZ, month: "long", day: "numeric" });
         throw new Oops(`This person was sent a prayer on ${day(new Date(last.sent_at))} and has not opened it yet. So no one feels pestered, you can send them another prayer starting ${day(ok)}.`);
       }
     }
+    // A saved person who was missing an email or phone gets it added now, on their same record.
+    if (m && email && !m.email) await sql`update members set email = ${email} where id = ${m.id}`;
+    if (m && phone) await sql`update members set phone = ${phone} where id = ${m.id} and phone = ''`;
     const loc = m ? null : await teamOk(b.loc, "loc"), ent = m ? null : await teamOk(b.ent, "ent"), part = m ? null : await teamOk(b.part, "part");
-    const [ps] = await sql`insert into personal_sends (prayer_id, invite, name, email, loc_team, ent_team, part_team, member_id, email_subject, email_text, sent_at)
-      values (${id}, ${!m}, ${name}, ${email}, ${loc}, ${ent}, ${part}, ${m ? m.id : null}, ${clean(b.email_subject, 150)}, ${cleanText(b.email_text, 3000)}, now())
+    const [ps] = await sql`insert into personal_sends (prayer_id, invite, name, email, phone, via, loc_team, ent_team, part_team, member_id, email_subject, email_text, sent_at)
+      values (${id}, ${!m}, ${name}, ${email}, ${phone}, ${byText ? "text" : "email"}, ${loc}, ${ent}, ${part}, ${m ? m.id : null},
+        ${clean(b.email_subject, 150)}, ${cleanText(b.email_text, 3000)}, now())
       returning key, name, email, email_subject, email_text`;
-    const n = await emailPersonal(ps, false, b.practice ? SITE + "/test" : SITE);   // from the practice admin, the link opens the practice app
+    const base = b.practice ? SITE + "/test" : SITE;   // from the practice admin, the link opens the practice app
+    if (byText) return { ok: true, invite: !m, name, link: `${base}/?s=${ps.key}` };
+    const n = await emailPersonal(ps as never, false, base);
     if (!n) throw new Oops("The email could not be sent. Please check Email History.");
     return { ok: true, invite: !m, name };
+  },
+
+  // Coach Ty adds or fixes a person's details. Their personal link stays the same.
+  async admin_member_edit(b) {
+    await requireAdmin(b.token);
+    const [m] = await sql`select id from members where id = ${clean(b.id, 40)}`;
+    if (!m) throw new Oops("That person could not be found.");
+    const name = clean(b.name, 80), email = clean(b.email, 120).toLowerCase() || null, phone = clean(b.phone, 30);
+    if (name.length < 2) throw new Oops("Please type the first and last name.");
+    if (email && !emailOk(email)) throw new Oops("Please check the email address, or leave it empty.");
+    if (email) {
+      const [other] = await sql`select name from members where email = ${email} and id <> ${m.id}`;
+      if (other) throw new Oops(`That email is already saved for ${other.name}.`);
+    }
+    const loc = await teamOk(b.loc, "loc"), ent = await teamOk(b.ent, "ent"), part = await teamOk(b.part, "part");
+    await sql`update members set name = ${name}, email = ${email}, phone = ${phone}, loc_team = ${loc}, ent_team = ${ent}, part_team = ${part} where id = ${m.id}`;
+    if (email) await sql`delete from no_email where email = ${email}`;
+    return { ok: true };
   },
 
   // Invitation results: each person sent a prayer before they were a Prayer Partner.
   async admin_invites(b) {
     await requireAdmin(b.token);
-    const rows = await sql`select distinct on (s.email) s.email, s.name, s.sent_at, s.reminded_at,
+    const rows = await sql`select distinct on (coalesce(s.email, s.member_id::text, s.key)) coalesce(s.email, '') as email, s.name, s.via, s.sent_at, s.reminded_at,
         (select max(x.sent_at) from personal_sends x where x.email = s.email and x.invite) as last_sent,
         (select count(*) from personal_sends x where x.email = s.email and x.invite)::int as times,
-        exists (select 1 from personal_sends x where x.email = s.email and x.invite and x.opened_at is not null) as opened,
         m.joined_at, m.left_at, (n.email is not null) as said_no
-      from personal_sends s left join members m on m.email = s.email left join no_email n on n.email = s.email
-      where s.invite and s.sent_at is not null order by s.email, s.sent_at`;
+      from personal_sends s left join members m on m.id = s.member_id or (s.email is not null and m.email = s.email)
+        left join no_email n on n.email = s.email
+      where s.invite and s.sent_at is not null order by coalesce(s.email, s.member_id::text, s.key), s.sent_at`;
     // Email problems (typos, full mailboxes that bounce, spam reports) come from Brevo.
     const problems = new Map<string, string>();
     const key = env("BREVO_API_KEY");
@@ -783,7 +819,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const people = rows.map((r) => {
       const problem = problems.get(r.email) || "";
       const status = r.said_no || r.left_at ? "no" : r.joined_at ? "joined" : problem ? "problem" : "waiting";
-      return { name: r.name, email: r.email, first_sent: r.sent_at, last_sent: r.last_sent, times: r.times, reminded_at: r.reminded_at, joined_at: r.joined_at, status, problem };
+      return { name: r.name, email: r.email, via: r.via, first_sent: r.sent_at, last_sent: r.last_sent, times: Math.max(1, r.times), reminded_at: r.reminded_at, joined_at: r.joined_at, status, problem };
     });
     return { people };
   },
@@ -840,13 +876,13 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     if (!text) throw new Oops("Please type your update.");
     const everyone = b.team === "all";
     let ms, name = "Shield Team";
-    if (everyone) ms = await sql`select key, name, email from members where left_at is null`;
+    if (everyone) ms = await sql`select key, name, email from members where left_at is null and email is not null`;
     else {
       const tid = Number(b.team);
       const [t] = await sql`select name from teams where id = ${tid}`;
       if (!t) throw new Oops("That team was not found.");
       name = t.name;
-      ms = await sql`select key, name, email from members where left_at is null and (loc_team = ${tid} or ent_team = ${tid} or part_team = ${tid})`;
+      ms = await sql`select key, name, email from members where left_at is null and email is not null and (loc_team = ${tid} or ent_team = ${tid} or part_team = ${tid})`;
     }
     const subject = clean(b.subject, 150) || (everyone ? "News for the Shield Team" : `News for the ${name} team`);
     const html = emailHtml({
@@ -887,7 +923,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const remind = await sql`select s.id, s.key, s.name, s.email, s.email_subject, s.email_text from personal_sends s
       where s.invite and s.sent_at < now() - interval '7 days' and s.sent_at > now() - interval '30 days'
         and s.opened_at is null and s.reminded_at is null
-        and not exists (select 1 from members m where m.email = s.email)
+        and s.email is not null and not exists (select 1 from members m where m.email = s.email)
         and not exists (select 1 from no_email n where n.email = s.email)
         and not exists (select 1 from personal_sends x where x.email = s.email and x.id <> s.id and x.sent_at > s.sent_at)
       limit 50`;
