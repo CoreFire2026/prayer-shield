@@ -34,7 +34,7 @@
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap"><img src="logo.png" alt="CoreFire Commandos logo"><div><h1>Prayer Shield Admin</h1><p>Only Coach Ty sees this side</p></div></div></header>
+<header class="top"><div class="wrap"><img src="logo.png" alt="CoreFire Commandos logo"><div><h1>Prayer Shield Admin</h1><p>Only Coach Ty sees this side</p></div><button type="button" id="refreshBtn" aria-label="Refresh to get the newest version" style="margin-left:auto;flex:none;background:transparent;color:#fff;border:2px solid #fff;border-radius:12px;min-height:44px;padding:6px 12px;font-size:16px;font-weight:700">↻ Refresh</button></div></header>
 <main class="wrap">
   <div class="loading" id="loading">Loading…</div>
   <div class="pin card hide" id="pinBox">
@@ -159,6 +159,7 @@ const wirePersonal = (getPrayer, after) => {
 const DEF_PROTECT = 'We ask for Your protection over this work, over the young people it will reach, and over everyone who serves. Guard us against the plans of the enemy, and let no scheme of darkness stand against what You are building.';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 let token = store.get('ps_admin');
+document.getElementById('refreshBtn').onclick = () => location.replace(location.pathname + '?r=' + Date.now());   // opens the newest version, still signed in
 const fmtS = d => new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric'});
 const fmtT = d => new Date(d).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const pct = (n,t) => t ? Math.round(n*100/t) : 0;
