@@ -30,6 +30,7 @@
 #qrBox{display:flex;justify-content:center;margin:12px 0}
 #qrBox svg{background:#fff;padding:6px;border-radius:8px}
 .emailbox{background:#faf7f4;border:1px solid #e6dfd9;border-radius:12px;padding:12px 14px;margin:16px 0 6px}
+@media (prefers-color-scheme:dark){.emailbox{background:#262322;border-color:#3d3836}.emailbox .muted{color:#c9c1bb}}
 </style>
 </head>
 <body>
@@ -104,26 +105,55 @@ const wireEmail = (id, kind) => {
   return () => ({email_subject: $('#' + id + 'S').value.trim(), email_text: $('#' + id + 'T').value.trim()});
 };
 // "Send this prayer to one person": for a new person it is also their invitation.
+const TEXT_WORDS = 'Would you pray this with us? It is a prayer for CoreFire, and you can see part of the journey so far.';
 const personalForm = (prayerPick) => `${prayerPick || ''}
-  <label for="psEmail">Email address</label><input id="psEmail" type="email" autocomplete="off">
   <label for="psName">First and last name</label><input id="psName" autocomplete="off">
-  <p class="small muted" style="margin:4px 0 0">If this person is already a Prayer Partner, their name and teams are already saved, and the teams below are skipped.</p>
+  <label for="psEmail">Email address <span class="small muted">(leave empty if you do not have it yet)</span></label><input id="psEmail" type="email" autocomplete="off">
+  <label for="psPhone">Phone number <span class="small muted">(optional, saved for later)</span></label><input id="psPhone" type="tel" autocomplete="off">
+  <p class="small muted" style="margin:4px 0 0">If this person is already a Prayer Partner, their saved details are used, and anything new you typed (like an email) is added to their record.</p>
   <details style="margin-top:8px"><summary>▸ Teams for a new person (optional)</summary>
     <label for="psLoc">Location team</label><select id="psLoc">${teamOpts('loc')}</select>
     <label for="psEnt">Gospel Entertainment team</label><select id="psEnt">${teamOpts('ent')}</select>
     <label for="psPart">Partner team</label><select id="psPart">${teamOpts('part')}</select></details>
-  ${emailBoxes('psE', 'personal', 'The email this person receives')}
-  <button class="pri" id="psGo" style="width:100%;margin-top:10px">Send this prayer to this person</button><div id="psOut"></div>`;
+  <p style="margin:14px 0 6px"><strong>How do you want to send it?</strong></p>
+  <div class="row" style="gap:8px"><button class="chip" type="button" data-how="text" aria-pressed="true">📱 Text from my phone</button><button class="chip" type="button" data-how="email" aria-pressed="false">✉ Email</button></div>
+  <div id="psText" style="margin-top:10px">
+    <label for="psTW">Text message</label><textarea id="psTW" style="min-height:90px">${esc(TEXT_WORDS)}</textarea>
+    <p class="small muted" style="margin:4px 0 0">Their personal link is added at the end. Use this on your phone: it opens your Messages app, ready to send.</p>
+    <button class="pri" id="psTGo" style="width:100%;margin-top:10px">Get the text ready</button></div>
+  <div id="psMail" class="hide">${emailBoxes('psE', 'personal', 'The email this person receives')}
+    <button class="pri" id="psGo" style="width:100%;margin-top:10px">Send this prayer by email</button></div>
+  <div id="psOut"></div>`;
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const wirePersonal = (getPrayer, after) => {
   const mail = wireEmail('psE', 'personal');
-  $('#psGo').onclick = async () => {
-    if (!$('#psGo').dataset.sure){ $('#psGo').dataset.sure = 1; $('#psGo').textContent = 'Tap again to send to ' + ($('#psName').value.trim() || $('#psEmail').value.trim() || 'this person'); return; }
-    $('#psGo').disabled = true;
-    try { const r = await api('admin_personal_send', {prayer:getPrayer(), name:$('#psName').value, email:$('#psEmail').value, practice: location.pathname.includes('/test/'), loc:$('#psLoc').value, ent:$('#psEnt').value, part:$('#psPart').value, ...mail()});
-      $('#psOut').innerHTML = `<div class="msg" style="margin-top:12px">Sent to ${esc(r.name)}. ${r.invite ? 'When they tap the button, they will read the prayer and join the Shield Team. If they have not opened it in a week, they receive one gentle reminder.' : 'They are already a Prayer Partner.'}</div>`;
-      $('#psEmail').value = $('#psName').value = ''; if (after) after();
+  document.querySelectorAll('[data-how]').forEach(c => c.onclick = () => {
+    document.querySelectorAll('[data-how]').forEach(x => x.setAttribute('aria-pressed', x === c));
+    $('#psText').classList.toggle('hide', c.dataset.how !== 'text'); $('#psMail').classList.toggle('hide', c.dataset.how !== 'email'); $('#psOut').innerHTML = ''; });
+  const base = () => ({prayer:getPrayer(), name:$('#psName').value, email:$('#psEmail').value, phone:$('#psPhone').value, practice: location.pathname.includes('/test/'), loc:$('#psLoc').value, ent:$('#psEnt').value, part:$('#psPart').value});
+  const clear = () => { $('#psEmail').value = $('#psName').value = $('#psPhone').value = ''; if (after) after(); };
+  $('#psTGo').onclick = async () => {
+    $('#psTGo').disabled = true;
+    try { const r = await api('admin_personal_send', {...base(), via:'text'});
+      const words = ($('#psTW').value.trim() || TEXT_WORDS) + '\n' + r.link;
+      const phone = $('#psPhone').value.replace(/[^\d+]/g, '');
+      const sms = 'sms:' + phone + (IOS ? '&' : '?') + 'body=' + encodeURIComponent(words);
+      $('#psOut').innerHTML = `<div class="msg" style="margin-top:12px"><strong>Ready for ${esc(r.name)}.</strong> Tap the button to open Messages. ${phone ? 'Their number is filled in.' : 'In the “To:” line, start typing their name and pick them from your contacts.'} Then tap Send.</div>
+        <a class="pri big" href="${esc(sms)}" style="display:block;text-align:center;margin-top:10px;text-decoration:none;padding:14px">📱 Open Messages</a>
+        <button class="sec" id="psCopy" style="width:100%;margin-top:8px">Copy the text instead</button>`;
+      $('#psCopy').onclick = async () => { try { await navigator.clipboard.writeText(words); $('#psCopy').textContent = 'Copied. Paste it into a text.'; } catch(e){ $('#psCopy').textContent = 'Could not copy on this device'; } };
+      clear();
     } catch(e){ fail($('#psOut'), e); }
-    $('#psGo').disabled = false; delete $('#psGo').dataset.sure; $('#psGo').textContent = 'Send this prayer to this person';
+    $('#psTGo').disabled = false;
+  };
+  $('#psGo').onclick = async () => {
+    if (!$('#psGo').dataset.sure){ $('#psGo').dataset.sure = 1; $('#psGo').textContent = 'Tap again to email ' + ($('#psName').value.trim() || $('#psEmail').value.trim() || 'this person'); return; }
+    $('#psGo').disabled = true;
+    try { const r = await api('admin_personal_send', {...base(), via:'email', ...mail()});
+      $('#psOut').innerHTML = `<div class="msg" style="margin-top:12px">Emailed to ${esc(r.name)}. ${r.invite ? 'When they tap the button, they will read the prayer and join the Shield Team. If they have not opened it in a week, they receive one gentle reminder.' : 'They are already a Prayer Partner.'}</div>`;
+      clear();
+    } catch(e){ fail($('#psOut'), e); }
+    $('#psGo').disabled = false; delete $('#psGo').dataset.sure; $('#psGo').textContent = 'Send this prayer by email';
   };
 };
 const DEF_PROTECT = 'We ask for Your protection over this work, over the young people it will reach, and over everyone who serves. Guard us against the plans of the enemy, and let no scheme of darkness stand against what You are building.';
@@ -474,14 +504,35 @@ const A = {
         <p style="margin:6px 0 8px">Sent to <b>${iv.people.length}</b> ${iv.people.length === 1 ? 'person' : 'people'}: ${G.map(([k,l]) => `${l} <b>${n(k)}</b>`).join(' · ')}</p>
         <div class="row" style="flex-wrap:wrap;gap:6px">${G.map(([k,l]) => `<button class="sec" data-ig="${k}" style="min-height:40px;padding:4px 12px">${l} (${n(k)})</button>`).join('')}</div>
         <div id="igList"></div></div>` : ''}
+      <button class="chip" id="mNoEmail" aria-pressed="false" style="margin:8px 0 4px">No email yet (${r.members.filter(m => !m.email).length})</button>
       <label for="mq">Search</label><input id="mq" placeholder="Type a name or email"><div id="mlist"></div>`);
     const draw = () => { const q = $('#mq').value.toLowerCase();
-      $('#mlist').innerHTML = `<table class="tbl"><thead><tr><th>Name</th><th>Teams</th><th>Last ${r.of}</th><th></th></tr></thead><tbody>${r.members.filter(m => (m.name + ' ' + m.email).toLowerCase().includes(q)).map(m => `<tr><td>${esc(m.name)}<br><span class="small muted">${esc(m.email)}</span></td><td class="small">${[m.loc,m.ent,m.part].filter(Boolean).map(esc).join('<br>') || 'No team'}</td><td class="small">${m.last10}</td><td><button class="sec" data-rm="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px">Remove</button></td></tr>`).join('')}</tbody></table>`;
+      const only = $('#mNoEmail').getAttribute('aria-pressed') === 'true';
+      $('#mlist').innerHTML = `<table class="tbl"><thead><tr><th>Name</th><th>Teams</th><th>Last ${r.of}</th><th></th></tr></thead><tbody>${r.members.filter(m => (!only || !m.email) && (m.name + ' ' + (m.email || '') + ' ' + m.phone).toLowerCase().includes(q)).map(m => `<tr><td>${esc(m.name)}<br><span class="small ${m.email ? 'muted' : ''}">${m.email ? esc(m.email) : '<b>No email yet</b>'}</span>${m.phone ? `<br><span class="small muted">${esc(m.phone)}</span>` : ''}</td><td class="small">${[m.loc,m.ent,m.part].filter(Boolean).map(esc).join('<br>') || 'No team'}</td><td class="small">${m.last10}</td><td><button class="sec" data-ed="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px;margin-bottom:6px">Edit</button><br><button class="sec" data-rm="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px">Remove</button></td></tr>`).join('')}</tbody></table>`;
+      document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => A.editPerson(r.members.find(m => m.id === b.dataset.ed)));
       document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Tap again'; return; } await api('admin_remove', {id:b.dataset.rm}); A.members(); }); };
-    $('#mq').oninput = draw; draw();
+    $('#mq').oninput = draw;
+    $('#mNoEmail').onclick = () => { $('#mNoEmail').setAttribute('aria-pressed', $('#mNoEmail').getAttribute('aria-pressed') !== 'true'); draw(); };
+    draw();
     const help = {joined:'They tapped the prayer and are now Prayer Partners.', waiting:'They have not opened their prayer yet. One gentle reminder goes out a week after the first prayer.', problem:'The email did not arrive (often a typo or a closed mailbox). Check the address, then send again.', no:'They asked not to receive emails, or left the Shield Team. Prayer Shield will not email them.'};
     document.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => { const k = b.dataset.ig, list = iv.people.filter(x => x.status === k);
       $('#igList').innerHTML = `<p class="small muted" style="margin:10px 0 4px">${help[k]}</p>` + (list.length ? `<table class="tbl"><tbody>${list.map(x => `<tr><td>${esc(x.name)}<br><span class="small muted">${esc(x.email)}</span></td><td class="small">Sent ${esc(PS.fmtS(x.first_sent))}${x.times > 1 ? ` (${x.times} prayers)` : ''}${x.reminded_at ? '<br>Reminded' : ''}${x.joined_at ? '<br>Joined ' + esc(PS.fmtS(x.joined_at)) : ''}${x.problem ? '<br>' + esc(x.problem) : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No one here.</p>'); });
+  },
+  async editPerson(m){
+    await loadTeams();
+    const opts = (grp, sel) => teamOpts(grp).replace(`value="${sel}"`, `value="${sel}" selected`);
+    page(`<h2>Edit ${esc(m.name)}</h2>
+      <p class="small muted">Their personal link stays the same, so they do not need to do anything. If you add an email, their next prayers arrive by email.</p>
+      <label for="eName">First and last name</label><input id="eName" value="${esc(m.name)}">
+      <label for="eEmail">Email address</label><input id="eEmail" type="email" value="${esc(m.email || '')}">
+      <label for="ePhone">Phone number (optional, saved for later)</label><input id="ePhone" type="tel" value="${esc(m.phone || '')}">
+      <label for="eLoc">Location team</label><select id="eLoc">${opts('loc', m.loc_team)}</select>
+      <label for="eEnt">Gospel Entertainment team</label><select id="eEnt">${opts('ent', m.ent_team)}</select>
+      <label for="ePart">Partner team</label><select id="ePart">${opts('part', m.part_team)}</select>
+      <button class="pri" id="eSave" style="width:100%;margin-top:12px">Save</button>
+      <button class="sec" id="eBack" style="width:100%;margin-top:8px">Back to Members</button><div id="eOut"></div>`);
+    $('#eBack').onclick = () => A.members();
+    $('#eSave').onclick = async () => { try { await api('admin_member_edit', {id:m.id, name:$('#eName').value, email:$('#eEmail').value, phone:$('#ePhone').value, loc:$('#eLoc').value, ent:$('#eEnt').value, part:$('#ePart').value}); A.members(); } catch(e){ fail($('#eOut'), e); } };
   },
   async teams(){
     await loadTeams();
