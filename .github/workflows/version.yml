@@ -1,0 +1,27 @@
+name: Update version files
+# After each change to the app pages, write a new version.json so open copies of Prayer Shield
+# (including home-screen icons) notice and update themselves.
+on:
+  push:
+    branches: [main]
+    paths: ["*.html", "*.js", "*.css", "test/*.html", "test/*.js", "test/*.css"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: version
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Write version files for the parts that changed
+        run: |
+          changed=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
+          v="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          if echo "$changed" | grep -qE '^test/.*\.(html|js|css)$'; then echo "{\"v\":\"$v\"}" > test/version.json; fi
+          if echo "$changed" | grep -qE '^[^/]+\.(html|js|css)$'; then echo "{\"v\":\"$v\"}" > version.json; fi
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add -A version.json test/version.json 2>/dev/null || true
+          git commit -m "New version $v" || echo "No changes"
+          git push
