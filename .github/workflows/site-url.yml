@@ -25,7 +25,8 @@ jobs:
           supabase secrets set "SITE_URL=$url" --project-ref "$PROJECT"
           echo "SITE_URL set to $url at $(date -u)" > server/sql/results/site-url-log.txt
       - name: Check the server
-        run: curl -s -X POST "https://$PROJECT.supabase.co/functions/v1/api" -H 'content-type: application/json' -d '{"action":"ping"}' | tee -a server/sql/results/site-url-log.txt
+        run: |
+          curl -s -X POST "https://$PROJECT.supabase.co/functions/v1/api" -H 'content-type: application/json' -d '{"action":"ping"}' | tee -a server/sql/results/site-url-log.txt
       - name: Save the log
         run: |
           git config user.name "github-actions"; git config user.email "actions@github.com"
