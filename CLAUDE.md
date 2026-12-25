@@ -3,11 +3,12 @@
 Coach Ty Cobb (founder of CoreFire) types rough ideas in chat. Claude turns them into changes here. Ty is low-tech: plain words, one setup step at a time, and he should only need to type ideas.
 
 ## Where things are
-- Live app (what Prayer Partners use): files at the top level. Served at https://corefire2026.github.io/prayer-shield/
-- Practice copy: `test/`. Served at https://corefire2026.github.io/prayer-shield/test/
+- Live app (what Prayer Partners use): files at the top level. Served at https://corefireprayer.org/ (custom domain since Dec 25, 2026; DNS at DreamHost, account tycobb22@gmail.com; the old corefire2026.github.io/prayer-shield/ address forwards automatically). Never change this address again.
+- Practice copy: `test/`. Served at https://corefireprayer.org/test/
   It uses the SAME database and server as the live app (same members, same prayers). Use it to try looks and layout. Never send prayers or emails from it while testing.
 - Server code: `server/supabase/functions/api/index.ts` (one Supabase Edge Function named `api`, project eoqfeppcdundscdptezh, JWT verification off).
 - Database setup: `server/supabase/schema.sql`. Schedule setup: `server/supabase/cron.sql`.
+- SITE_URL (the address in email and text links) is set from server/site-url.txt by the "Set the app's web address" workflow.
 - Secrets (admin PIN, Brevo key, tick password, SITE_URL) live in Supabase, never in this repository. Never commit a secret.
 
 ## How a change goes
