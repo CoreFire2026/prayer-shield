@@ -1,0 +1,2 @@
+SITE_URL set to https://corefireprayer.org at Fri Dec 25 17:17:00 UTC 2026 (Supabase answered 201)
+{"ok":true,"version":"2026-12-18 text from my phone"}
