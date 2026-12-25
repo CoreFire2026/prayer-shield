@@ -217,24 +217,26 @@ async function bqView(qi, msg){
   if (!bqThreads){ showPage('<p class="muted">Loading…</p>', false); try { await bqLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; } }
   const ex = BQ_EXAMPLES[qi], mine = myThread(qi);
   showPage(`<p class="small muted" style="margin:0">Question ${qi+1} of 12</p>
-    <p class="req">${esc(BQ[qi])}</p><p style="margin:4px 0 0">${bqPill(myStatus(qi))}</p>
+    <p class="req">${esc(BQ[qi])}</p><p style="margin:4px 0 0">${bqPill(myStatus(qi))}${mine && mine.solid_at ? ` <span class="small muted">since ${esc(PS.fmtS(mine.solid_at))}. Solid stays Solid, so keep adding new thoughts anytime.</span>` : ''}</p>
     ${ex && !mine ? `<div class="bqex"><p class="small" style="margin:0 0 6px"><strong>Example:</strong> how one young person worked through this question.</p>${ex.posts.map(p => postHTML(p, false)).join('')}</div>` : ''}
     ${mine ? mine.posts.map(p => postHTML(p, true)).join('') : ''}
-    <label for="bqText">${mine ? 'Add to your answer' : 'Your answer'}</label>
-    <textarea id="bqText" placeholder="Type your answer, or a comment or suggestion about this question."></textarea>
-    <div class="row" style="margin-top:10px"><button class="pri" id="bqAns">Send answer</button><button class="sec" id="bqCom">Send comment</button></div>
+    <label for="bqText">${mine ? 'Add something new' : 'Your answer'}</label>
+    <textarea id="bqText" placeholder="${mine ? 'Type a new thought, or a question for your mentor.' : 'Type your answer, or a comment or suggestion about this question.'}"></textarea>
+    ${mine ? `<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="pri" id="bqAns" data-kind="thought">Add a new thought</button><button class="pri" id="bqAsk">Ask my mentor</button><button class="sec" id="bqCom">Send comment</button></div>`
+      : `<div class="row" style="margin-top:10px"><button class="pri" id="bqAns" data-kind="answer">Send answer</button><button class="sec" id="bqCom">Send comment</button></div>`}
     <div id="bqMsg">${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}</div>
     <div class="navrow">${qi > 0 ? `<button class="sec" data-gq="${qi-1}">← Previous</button>` : ''}${qi < 11 ? `<button class="sec" data-gq="${qi+1}">Next →</button>` : ''}<button class="sec" id="bqAll">All questions</button></div>`, false);
   backTo = bqList;
   const send = async kind => {
     const text = $('#bqText').value.trim();
     if (!text){ $('#bqMsg').innerHTML = '<p class="err">Please type something first.</p>'; return; }
-    $('#bqAns').disabled = $('#bqCom').disabled = true;
-    try { await api('bq_post', {key, qi, kind, text}); await bqLoad();
-      bqView(qi, kind === 'answer' ? 'Thank you. Your answer was sent to a mentor.' : 'Thank you. Your comment was sent.');
-    } catch(e){ $('#bqMsg').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#bqAns').disabled = $('#bqCom').disabled = false; }
+    document.querySelectorAll('#bqAns,#bqAsk,#bqCom').forEach(x => x.disabled = true);
+    const said = {answer:'Thank you. Your answer was sent to a mentor.', thought:'Thank you. Your new thought was added, and a mentor will see it.', question:'Thank you. Your question was sent to your mentor.', comment:'Thank you. Your comment was sent.'};
+    try { await api('bq_post', {key, qi, kind, text}); await bqLoad(); bqView(qi, said[kind]);
+    } catch(e){ $('#bqMsg').innerHTML = `<p class="err">${esc(e.message)}</p>`; document.querySelectorAll('#bqAns,#bqAsk,#bqCom').forEach(x => x.disabled = false); }
   };
-  $('#bqAns').onclick = () => send('answer');
+  $('#bqAns').onclick = () => send($('#bqAns').dataset.kind);
+  if ($('#bqAsk')) $('#bqAsk').onclick = () => send('question');
   $('#bqCom').onclick = () => send('comment');
   $('#pageBody').querySelectorAll('[data-gq]').forEach(b => b.onclick = () => bqView(Number(b.dataset.gq)));
   $('#bqAll').onclick = bqList;

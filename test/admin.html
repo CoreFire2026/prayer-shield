@@ -51,6 +51,7 @@
       <button class="pri" data-a="newPrayer">New Prayer</button>
       <button class="pri" data-a="requests">Prayer Requests and Entries</button>
         <button class="pri" data-a="bq">Bible Question Answers</button>
+        <button class="sec" data-a="mentors">Mentors</button>
         <button class="sec" data-a="myp">My Prayers from Prayer Partners</button>
         <button class="sec" data-a="feedback">Feedback from Prayer Partners</button>
       <button class="sec" data-a="reports">Reports by Team</button>
@@ -156,6 +157,16 @@ const wirePersonal = (getPrayer, after) => {
     $('#psGo').disabled = false; delete $('#psGo').dataset.sure; $('#psGo').textContent = 'Send this prayer by email';
   };
 };
+// Mentor Guide inside the reply page: what a Solid answer shows, questions to ask, and verses that fill in with one tap.
+const guideBox = qi => { const g = BQX.GUIDE[qi]; return `<details class="rankbox" style="margin-top:14px"><summary><strong>Mentor Guide for this question</strong></summary>
+  <p class="small" style="margin:8px 0 4px"><strong>A Solid answer shows:</strong> ${esc(g.solid)}</p>
+  <p class="small" style="margin:4px 0"><strong>Questions to ask next:</strong> ${esc(g.ask)}</p>
+  <p class="small" style="margin:8px 0 4px"><strong>Tap a verse to add it to your reply:</strong></p>
+  ${g.verses.map((v, i) => `<button type="button" class="sec" data-gv="${i}" style="width:100%;text-align:left;margin:4px 0;min-height:44px;font-size:15px"><strong>${esc(v[0])}</strong> ${esc(v[1].length > 90 ? v[1].slice(0, 88) + '…' : v[1])}</button>`).join('')}</details>`; };
+let guideQi = 0;
+const wireGuide = () => document.querySelectorAll('[data-gv]').forEach(b => b.onclick = () => {
+  const qi = BQX.BQ.indexOf($('.req').textContent); const v = BQX.GUIDE[qi >= 0 ? qi : guideQi].verses[Number(b.dataset.gv)];
+  $('#rRef').value = v[0]; $('#rVerse').value = v[1]; $('#rRef').closest('details').open = true; $('#rRef').scrollIntoView({block:'center'}); });
 const DEF_PROTECT = 'We ask for Your protection over this work, over the young people it will reach, and over everyone who serves. Guard us against the plans of the enemy, and let no scheme of darkness stand against what You are building.';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 let token = store.get('ps_admin');
@@ -259,25 +270,26 @@ const A = {
   // ---------- Bible Questions: answers and comments from Prayer Partners
   async bq(){
     const {threads} = await api('admin_bq_list');
-    const waiting = t => t.last && t.last.who === 'youth';
-    threads.sort((x, y) => waiting(y) - waiting(x) || new Date(y.last?.at) - new Date(x.last?.at));
-    page(`<h2>Bible Question Answers</h2><p class="muted">${threads.filter(waiting).length} waiting for your reply. Answers and comments from Prayer Partners appear here.</p>
+    const label = t => ({comment:'Comment', thought:'New thought', question:'Question for the mentor'}[t.last?.kind] || (t.last?.who === 'mentor' ? 'Replied' : 'Answer'));
+    page(`<h2>Bible Question Answers</h2><p class="muted">${threads.filter(t => t.waiting).length} waiting for a reply, oldest first. Mentors see this same list on their page.</p>
       <ul class="bqin">${threads.map(t => `<li><button data-t="${t.id}">
-        <span class="l1">${waiting(t) ? '● ' : ''}<strong>${esc(t.name)}</strong> · Question ${t.qi+1} · ${t.last?.kind === 'comment' ? 'Comment' : (t.last?.who === 'mentor' ? 'You replied' : 'Answer')}</span>
+        <span class="l1">${t.waiting ? '● ' : ''}<strong>${esc(t.name)}</strong> · Question ${t.qi+1} · ${label(t)}${t.claimed_name ? ` · <em>${esc(t.claimed_name)} is answering</em>` : ''}</span>
         <span class="l2">${esc(t.last?.text || '')}</span><span>${BQX.bqPill(t.status)}</span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">Nothing yet.</li>'}</ul>`);
     document.querySelectorAll('#body [data-t]').forEach(b => b.onclick = () => A.bqThread(Number(b.dataset.t)));
   },
   async bqThread(id, msg){
     const {thread:t, posts} = await api('admin_bq_thread', {id});
     page(`<p class="small muted" style="margin:0">${esc(t.name)} · Question ${t.qi+1} of 12</p>
-      <p class="req">${esc(BQX.BQ[t.qi])}</p><p style="margin:4px 0 0">${BQX.bqPill(t.status)}</p>
+      <p class="req">${esc(BQX.BQ[t.qi])}</p><p style="margin:4px 0 0">${BQX.bqPill(t.status)}${t.solid_at ? ` <span class="small muted">since ${esc(PS.fmtS(t.solid_at))} (Solid stays Solid)</span>` : ''}${t.claimed_name ? ` <span class="small muted">· ${esc(t.claimed_name)} is answering</span>` : ''}</p>
       ${posts.map(p => BQX.postHTML(p, false, t.name)).join('')}
+      ${guideBox(t.qi)}
       ${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}
       <h3 style="margin-top:18px">Your reply</h3>
       <textarea id="rText" placeholder="Example: Good thinking. Please read this verse and tell me if it changes your answer."></textarea>
       <details style="margin-top:8px"><summary>▸ Add a Bible verse (optional)</summary>
         <label for="rRef">Verse</label><input id="rRef" placeholder="Example: Romans 3:23">
         <label for="rVerse">Words of the verse</label><textarea id="rVerse" style="min-height:80px"></textarea></details>
+      <label class="row" style="gap:8px;align-items:center;margin-top:10px;font-weight:400"><input type="checkbox" id="rAi" style="width:auto"> Written with AI help (shows “with AI help” on the reply)</label>
       <label for="rSt">Their button after your reply</label><select id="rSt">
         <option value="research">Research (red): read and answer again</option>
         <option value="respond">Respond: answer another question from you</option>
@@ -286,9 +298,10 @@ const A = {
       <div class="row" style="margin-top:14px"><button class="pri" id="rSend">Send reply</button><button class="sec" id="rBack">← All answers</button></div><div id="rOut"></div>`);
     if (posts.length && posts[posts.length-1].kind === 'comment') $('#rSt').value = 'same';
     $('#rBack').onclick = () => A.bq();
+    wireGuide();
     $('#rSend').onclick = async () => {
       $('#rSend').disabled = true;
-      try { await api('admin_bq_reply', {id, text:$('#rText').value, verse_ref:$('#rRef').value, verse_text:$('#rVerse').value, status:$('#rSt').value === 'same' ? '' : $('#rSt').value});
+      try { await api('admin_bq_reply', {id, text:$('#rText').value, verse_ref:$('#rRef').value, verse_text:$('#rVerse').value, ai_help:$('#rAi').checked, status:$('#rSt').value === 'same' ? '' : $('#rSt').value});
         A.bqThread(id, 'Sent. They will receive an email that you replied.');
       } catch(e){ fail($('#rOut'), e); $('#rSend').disabled = false; }
     };
@@ -518,6 +531,22 @@ const A = {
     document.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => { const k = b.dataset.ig, list = iv.people.filter(x => x.status === k);
       $('#igList').innerHTML = `<p class="small muted" style="margin:10px 0 4px">${help[k]}</p>` + (list.length ? `<table class="tbl"><tbody>${list.map(x => `<tr><td>${esc(x.name)}<br><span class="small muted">${esc(x.email)}</span></td><td class="small">Sent ${esc(PS.fmtS(x.first_sent))}${x.times > 1 ? ` (${x.times} prayers)` : ''}${x.reminded_at ? '<br>Reminded' : ''}${x.joined_at ? '<br>Joined ' + esc(PS.fmtS(x.joined_at)) : ''}${x.problem ? '<br>' + esc(x.problem) : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No one here.</p>'); });
   },
+  async mentors(){
+    const {mentors} = await api('admin_mentors');
+    const base = location.origin + location.pathname.replace(/admin\.html$/, '') + 'mentor.html?m=';
+    page(`<h2>Mentors</h2><p class="muted">Each mentor gets a personal link (no password). On their page they see the Bible Question answers waiting for a reply, with the Mentor Guide. You can see each conversation in Bible Question Answers.</p>
+      ${mentors.map(m => `<div class="rankbox"><strong>${esc(m.name)}</strong> <span class="small muted">${m.replies} replies</span>
+        <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px"><a class="pri" style="text-decoration:none;padding:10px 14px" href="sms:${esc((m.phone||'').replace(/[^\d+]/g,''))}${IOS ? '&' : '?'}body=${encodeURIComponent('Thank you for mentoring with CoreFire! Here is your mentor page: ' + base + m.key)}">📱 Text their link</a>
+        <button class="sec" data-mc="${m.key}">Copy link</button><button class="sec" data-mr="${m.id}">Remove</button></div></div>`).join('') || '<p class="muted">No mentors yet.</p>'}
+      <h3 style="margin-top:20px">Add a mentor</h3>
+      <label for="mName">First and last name</label><input id="mName">
+      <label for="mPhone">Phone number (optional)</label><input id="mPhone" type="tel">
+      <label for="mEmail">Email (optional)</label><input id="mEmail" type="email">
+      <button class="pri" id="mAdd" style="width:100%;margin-top:10px">Add mentor</button><div id="mOut"></div>`);
+    $('#mAdd').onclick = async () => { try { await api('admin_mentor_add', {name:$('#mName').value, phone:$('#mPhone').value, email:$('#mEmail').value}); A.mentors(); } catch(e){ fail($('#mOut'), e); } };
+    document.querySelectorAll('[data-mc]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(base + b.dataset.mc); b.textContent = 'Copied'; } catch(e){ b.textContent = 'Could not copy'; } });
+    document.querySelectorAll('[data-mr]').forEach(b => b.onclick = async () => { if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Tap again to remove'; return; } await api('admin_mentor_remove', {id:b.dataset.mr}); A.mentors(); });
+  },
   async editPerson(m){
     await loadTeams();
     const opts = (grp, sel) => teamOpts(grp).replace(`value="${sel}"`, `value="${sel}" selected`);
@@ -529,10 +558,12 @@ const A = {
       <label for="eLoc">Location team</label><select id="eLoc">${opts('loc', m.loc_team)}</select>
       <label for="eEnt">Gospel Entertainment team</label><select id="eEnt">${opts('ent', m.ent_team)}</select>
       <label for="ePart">Partner team</label><select id="ePart">${opts('part', m.part_team)}</select>
+      <label class="row" style="gap:8px;align-items:center;margin-top:14px;font-weight:400"><input type="checkbox" id="ePok" style="width:auto" ${m.parent_ok_at ? 'checked' : ''}> Parent’s OK received (for anyone under 18)${m.parent_ok_at ? ` <span class="small muted">· ${esc(PS.fmtS(m.parent_ok_at))}</span>` : ''}</label>
+      <label for="ePokN">Note (optional)</label><input id="ePokN" value="${esc(m.parent_ok_note || '')}" placeholder="Example: Mom texted OK">
       <button class="pri" id="eSave" style="width:100%;margin-top:12px">Save</button>
       <button class="sec" id="eBack" style="width:100%;margin-top:8px">Back to Members</button><div id="eOut"></div>`);
     $('#eBack').onclick = () => A.members();
-    $('#eSave').onclick = async () => { try { await api('admin_member_edit', {id:m.id, name:$('#eName').value, email:$('#eEmail').value, phone:$('#ePhone').value, loc:$('#eLoc').value, ent:$('#eEnt').value, part:$('#ePart').value}); A.members(); } catch(e){ fail($('#eOut'), e); } };
+    $('#eSave').onclick = async () => { try { await api('admin_member_edit', {id:m.id, name:$('#eName').value, email:$('#eEmail').value, phone:$('#ePhone').value, loc:$('#eLoc').value, ent:$('#eEnt').value, part:$('#ePart').value, parent_ok:$('#ePok').checked, parent_ok_note:$('#ePokN').value}); A.members(); } catch(e){ fail($('#eOut'), e); } };
   },
   async teams(){
     await loadTeams();

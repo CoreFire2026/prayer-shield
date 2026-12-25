@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prayer Shield Mentors</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="PS Mentor">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><img src="logo.png" alt="CoreFire Commandos logo"><div><h1>Prayer Shield Mentors</h1><p id="who">Bible Questions</p></div></div></header>
+<main class="wrap"><div class="card" id="body"><p class="muted">Loading…</p></div></main>
+<script src="config.js"></script>
+<script src="story.js"></script>
+<script src="bq.js"></script>
+<script>
+// The mentors' page: the Bible Question answers waiting for a reply, the Mentor Guide, and a reply form.
+// Each mentor opens it with their personal link (mentor.html?m=KEY); the key is remembered on this phone.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+const qs = new URLSearchParams(location.search);
+let m = qs.get('m') || store.get('ps_mentor') || '';
+if (qs.get('m')) { store.set('ps_mentor', m); }
+let myName = '';
+async function api(action, data = {}){
+  const r = await fetch(window.PS_API, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({action, m, ...data}) });
+  const j = await r.json().catch(() => ({error:'Could not reach Prayer Shield. Please check your internet connection.'}));
+  if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+const page = html => { $('#body').innerHTML = html; window.scrollTo(0, 0); };
+const fail = (el, e) => { el.innerHTML = `<div class="err" style="margin-top:12px">${esc(e.message)}</div>`; };
+
+async function list(){
+  const {threads} = await api('mentor_bq_list');
+  const label = t => ({comment:'Comment', thought:'New thought', question:'Question for the mentor'}[t.last?.kind] || (t.last?.who === 'mentor' ? 'Replied' : 'Answer'));
+  page(`<h2>Answers waiting for a reply</h2>
+    <p class="muted">${threads.filter(t => t.waiting).length} waiting, oldest first. Tap one to read it. Tapping “I’ll answer this one” lets other mentors know you are replying.</p>
+    <ul class="bqin">${threads.map(t => `<li><button data-t="${t.id}">
+      <span class="l1">${t.waiting ? '● ' : ''}<strong>${esc(t.name)}</strong> · Question ${t.qi+1} · ${label(t)}${t.claimed_name ? ` · <em>${esc(t.claimed_name)} is answering</em>` : ''}</span>
+      <span class="l2">${esc(t.last?.text || '')}</span><span>${BQX.bqPill(t.status)}</span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">Nothing yet.</li>'}</ul>
+    <button class="sec" id="reload" style="width:100%">Check for new answers</button>`);
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => thread(Number(b.dataset.t)));
+  $('#reload').onclick = list;
+}
+
+async function thread(id, msg){
+  const {thread:t, posts} = await api('mentor_bq_thread', {id});
+  const g = BQX.GUIDE[t.qi];
+  const mine = t.claimed_name === myName;
+  page(`<p class="small muted" style="margin:0">${esc(t.name)} · Question ${t.qi+1} of 12</p>
+    <p class="req">${esc(BQX.BQ[t.qi])}</p><p style="margin:4px 0 0">${BQX.bqPill(t.status)}${t.solid_at ? ` <span class="small muted">since ${esc(PS.fmtS(t.solid_at))} (Solid stays Solid)</span>` : ''}</p>
+    ${posts.map(p => BQX.postHTML(p, false, t.name)).join('')}
+    ${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}
+    <div style="margin-top:14px">${t.claimed_name && !mine ? `<div class="msg">${esc(t.claimed_name)} is answering this one.</div>`
+      : `<button class="${mine ? 'sec' : 'pri'}" id="claim" style="width:100%">${mine ? 'Let someone else answer this one' : 'I’ll answer this one'}</button>`}</div>
+    <details class="rankbox" style="margin-top:14px" open><summary><strong>Mentor Guide for this question</strong></summary>
+      <p class="small" style="margin:8px 0 4px"><strong>A Solid answer shows:</strong> ${esc(g.solid)}</p>
+      <p class="small" style="margin:4px 0"><strong>Questions to ask next:</strong> ${esc(g.ask)}</p>
+      <p class="small" style="margin:8px 0 4px"><strong>Tap a verse to add it to your reply:</strong></p>
+      ${g.verses.map((v, i) => `<button type="button" class="sec" data-gv="${i}" style="width:100%;text-align:left;margin:4px 0;min-height:44px;font-size:15px"><strong>${esc(v[0])}</strong> ${esc(v[1].length > 90 ? v[1].slice(0, 88) + '…' : v[1])}</button>`).join('')}
+      <p class="small muted" style="margin:8px 0 0">Mentoring style: start with something true and good in their answer, ask before telling, share one or two verses, and ask them to explain the verse in their own words.</p></details>
+    <h3 style="margin-top:18px">Your reply</h3>
+    <textarea id="rText"></textarea>
+    <label for="rRef">Bible verse (optional)</label><input id="rRef" placeholder="Example: Romans 3:23">
+    <label for="rVerse">Words of the verse</label><textarea id="rVerse" style="min-height:80px"></textarea>
+    <label class="row" style="gap:8px;align-items:center;margin-top:10px;font-weight:400"><input type="checkbox" id="rAi" style="width:auto"> Written with AI help (shows “with AI help” on the reply)</label>
+    <label for="rSt">Their button after your reply</label><select id="rSt">
+      <option value="research">Research: read and answer again</option>
+      <option value="respond">Respond: answer a question from you</option>
+      <option value="solid">Solid: shows real understanding</option>
+      <option value="same">Keep the same (${BQX.BQS[t.status]})</option></select>
+    ${t.status === 'solid' ? '<p class="small muted">This answer is already Solid and stays Solid.</p>' : ''}
+    <div class="row" style="margin-top:14px"><button class="pri" id="rSend">Send reply</button><button class="sec" id="rBack">← All answers</button></div><div id="rOut"></div>`);
+  if (t.status === 'solid' || (posts.length && posts[posts.length-1].kind === 'comment')) $('#rSt').value = 'same';
+  document.querySelectorAll('[data-gv]').forEach(b => b.onclick = () => { const v = g.verses[Number(b.dataset.gv)]; $('#rRef').value = v[0]; $('#rVerse').value = v[1]; $('#rRef').scrollIntoView({block:'center'}); });
+  if ($('#claim')) $('#claim').onclick = async () => { try { await api('mentor_bq_claim', {id, release: mine}); thread(id); } catch(e){ fail($('#rOut'), e); } };
+  $('#rBack').onclick = list;
+  $('#rSend').onclick = async () => {
+    $('#rSend').disabled = true;
+    try { await api('mentor_bq_reply', {id, text:$('#rText').value, verse_ref:$('#rRef').value, verse_text:$('#rVerse').value, ai_help:$('#rAi').checked, status:$('#rSt').value === 'same' ? '' : $('#rSt').value});
+      thread(id, 'Sent. They will receive an email that you replied.');
+    } catch(e){ fail($('#rOut'), e); $('#rSend').disabled = false; }
+  };
+}
+
+(async () => {
+  if (!m) return page('<h2>Welcome</h2><p>Please open the mentor link Coach Ty sent you.</p>');
+  try { myName = (await api('mentor_me')).name; $('#who').textContent = 'Mentor: ' + myName; list(); }
+  catch(e){ page(`<h2>This link is not working</h2><div class="err">${esc(e.message)}</div>`); }
+})();
+</script>
+<script src="update.js"></script>
+</body>
+</html>
