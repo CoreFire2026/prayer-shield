@@ -147,6 +147,53 @@ async function emailPersonal(ps: { key: string; name: string; email: string; ema
 }
 const GAP_DAYS = 60;   // an invitation that was not opened: wait this long before sending that person another prayer
 
+// ---------- Bible Questions: shared by Coach Ty's admin and the mentors' page
+async function mentorByKey(key: unknown) {
+  const [mt] = await sql`select id, name from mentors where key = ${clean(key, 80)} and removed_at is null`;
+  if (!mt) throw new Oops("This mentor link is not active. Please ask Coach Ty for a new one.");
+  return mt;
+}
+async function bqList() {
+  return await sql`select t.id, t.qi, t.status, t.waiting, t.solid_at, m.name, mt.name as claimed_name,
+      (select json_build_object('who', p.who, 'kind', p.kind, 'text', p.text, 'at', p.created_at) from bq_posts p where p.thread_id = t.id order by p.id desc limit 1) as last
+    from bq_threads t join members m on m.id = t.member_id left join mentors mt on mt.id = t.claimed_by
+    order by t.waiting desc, case when t.waiting then t.updated_at end asc, t.updated_at desc`;
+}
+async function bqThread(id: number) {
+  const [t] = await sql`select t.id, t.qi, t.status, t.waiting, t.solid_at, m.name, mt.name as claimed_name, t.claimed_by
+    from bq_threads t join members m on m.id = t.member_id left join mentors mt on mt.id = t.claimed_by where t.id = ${id}`;
+  if (!t) throw new Oops("That conversation was not found.");
+  const posts = await sql`select who, kind, text, verse_ref, verse_text, status, mentor_name, ai_help, created_at as at from bq_posts where thread_id = ${t.id} order by id`;
+  return { thread: t, posts };
+}
+// deno-lint-ignore no-explicit-any
+async function bqReply(id: number, b: any, mentorName: string, mentorId: number | null) {
+  const text = cleanText(b.text, 6000);
+  if (!text) throw new Oops("Please type your reply.");
+  const st = ["respond", "research", "solid"].includes(String(b.status)) ? String(b.status) : "";
+  const [t] = await sql`select t.id, t.qi, t.status, t.claimed_by, m.key, m.name, m.email, m.left_at from bq_threads t join members m on m.id = t.member_id where t.id = ${id}`;
+  if (!t) throw new Oops("That conversation was not found.");
+  if (mentorId && t.claimed_by && t.claimed_by !== mentorId) throw new Oops("Another mentor is answering this one.");
+  const ai = !!b.ai_help;
+  await sql`insert into bq_posts (thread_id, who, kind, text, verse_ref, verse_text, status, mentor_name, ai_help)
+    values (${t.id}, 'mentor', 'reply', ${text}, ${clean(b.verse_ref, 80)}, ${cleanText(b.verse_text, 2000)}, ${st}, ${mentorName}, ${ai})`;
+  // Solid is earned once and kept, with the date it was earned.
+  const newSt = t.status === "solid" ? "solid" : (st || t.status);
+  await sql`update bq_threads set status = ${newSt}, waiting = false, claimed_by = null, claimed_at = null,
+    solid_at = case when ${newSt} = 'solid' then coalesce(solid_at, now()) else solid_at end, updated_at = now() where id = ${t.id}`;
+  if (!t.left_at && t.email) {
+    const subject = `${mentorName} replied to your answer on Bible Question ${t.qi + 1}`;
+    const html = emailHtml({
+      heading: "You have a reply",
+      text: `Thank you for taking part in the Bible Questions. ${esc(mentorName)} replied to what you wrote on question ${t.qi + 1}.`,
+      button: "Read the reply",
+      link: "{{ params.link }}",
+      leave: true,
+    });
+    await sendEmails("bq reply", subject, html, [{ email: t.email, name: t.name, params: personal(t as { key: string }, `&bq=${t.qi + 1}`) }]);
+  }
+}
+
 // Totals for one prayer request: group sendings and personal sendings, counted separately and together.
 async function prayerTotals(id: number) {
   const [t] = await sql`select
@@ -269,7 +316,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-25 corefireprayer.org" }; },
+  async ping() { return { ok: true, version: "2026-12-25 mentors" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -508,61 +555,101 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   // ---------- Bible Questions
   async bq_me(b) {
     const m = await memberByKey(b.key);
-    const threads = await sql`select t.qi, t.status, coalesce((select json_agg(json_build_object('who', p.who, 'kind', p.kind, 'text', p.text,
-        'verse_ref', p.verse_ref, 'verse_text', p.verse_text, 'status', p.status, 'at', p.created_at) order by p.id)
+    const threads = await sql`select t.qi, t.status, t.solid_at, t.waiting, coalesce((select json_agg(json_build_object('who', p.who, 'kind', p.kind, 'text', p.text,
+        'verse_ref', p.verse_ref, 'verse_text', p.verse_text, 'status', p.status, 'at', p.created_at,
+        'mentor_name', p.mentor_name, 'ai_help', p.ai_help) order by p.id)
         from bq_posts p where p.thread_id = t.id), '[]') as posts
       from bq_threads t where t.member_id = ${m.id}`;
     return { threads };
   },
 
+  // A participant posts: a first answer, a comment (feedback), a new thought, or a question for the mentor.
   async bq_post(b) {
     const m = await memberByKey(b.key);
-    const qi = Number(b.qi), kind = b.kind === "comment" ? "comment" : "answer", text = cleanText(b.text, 6000);
+    const qi = Number(b.qi), text = cleanText(b.text, 6000);
+    const kind = ["comment", "thought", "question"].includes(String(b.kind)) ? String(b.kind) : "answer";
     if (!(qi >= 0 && qi <= 11)) throw new Oops("That question was not found.");
     if (!text) throw new Oops("Please type something first.");
     const [t] = await sql`insert into bq_threads (member_id, qi) values (${m.id}, ${qi})
       on conflict (member_id, qi) do update set updated_at = now() returning id, status`;
     await sql`insert into bq_posts (thread_id, who, kind, text) values (${t.id}, 'youth', ${kind}, ${text})`;
-    if (kind === "answer") await sql`update bq_threads set status = 'pending', updated_at = now() where id = ${t.id}`;
+    if (kind !== "comment") {
+      // Solid is earned once and kept: new thoughts and questions never lower it.
+      const st = t.status === "solid" || kind === "question" ? t.status : "pending";
+      await sql`update bq_threads set status = ${st}, waiting = true, updated_at = now() where id = ${t.id}`;
+    }
     return { ok: true };
   },
 
   async admin_bq_list(b) {
     await requireAdmin(b.token);
-    return { threads: await sql`select t.id, t.qi, t.status, m.name,
-        (select json_build_object('who', p.who, 'kind', p.kind, 'text', p.text, 'at', p.created_at) from bq_posts p where p.thread_id = t.id order by p.id desc limit 1) as last
-      from bq_threads t join members m on m.id = t.member_id order by t.updated_at desc` };
+    return { threads: await bqList() };
   },
 
   async admin_bq_thread(b) {
     await requireAdmin(b.token);
-    const [t] = await sql`select t.id, t.qi, t.status, m.name from bq_threads t join members m on m.id = t.member_id where t.id = ${Number(b.id)}`;
-    if (!t) throw new Oops("That conversation was not found.");
-    const posts = await sql`select who, kind, text, verse_ref, verse_text, status, created_at as at from bq_posts where thread_id = ${t.id} order by id`;
-    return { thread: t, posts };
+    return await bqThread(Number(b.id));
   },
 
   async admin_bq_reply(b) {
     await requireAdmin(b.token);
-    const text = cleanText(b.text, 6000);
-    if (!text) throw new Oops("Please type your reply.");
-    const st = ["respond", "research", "solid"].includes(String(b.status)) ? String(b.status) : "";
-    const [t] = await sql`select t.id, t.qi, m.key, m.name, m.email, m.left_at from bq_threads t join members m on m.id = t.member_id where t.id = ${Number(b.id)}`;
-    if (!t) throw new Oops("That conversation was not found.");
-    await sql`insert into bq_posts (thread_id, who, kind, text, verse_ref, verse_text, status)
-      values (${t.id}, 'mentor', 'reply', ${text}, ${clean(b.verse_ref, 80)}, ${cleanText(b.verse_text, 2000)}, ${st})`;
-    await sql`update bq_threads set status = coalesce(nullif(${st}, ''), status), updated_at = now() where id = ${t.id}`;
-    if (!t.left_at) {
-      const subject = `Coach Ty replied to your answer on Bible Question ${t.qi + 1}`;
-      const html = emailHtml({
-        heading: "You have a reply",
-        text: `Thank you for testing the Bible Questions. Coach Ty replied to what you wrote on question ${t.qi + 1}.`,
-        button: "Read the reply",
-        link: "{{ params.link }}",
-        leave: true,
-      });
-      await sendEmails("bq reply", subject, html, [{ email: t.email, name: t.name, params: personal(t as { key: string }, `&bq=${t.qi + 1}`) }]);
+    await bqReply(Number(b.id), b, "Coach Ty", null);
+    return { ok: true };
+  },
+
+  // ---------- mentors (each has a personal link, like Prayer Partners)
+  async admin_mentors(b) {
+    await requireAdmin(b.token);
+    return { mentors: await sql`select id, key, name, email, phone, created_at,
+        (select count(*) from bq_posts p where p.mentor_name = mentors.name and p.who = 'mentor')::int as replies
+      from mentors where removed_at is null order by name` };
+  },
+
+  async admin_mentor_add(b) {
+    await requireAdmin(b.token);
+    const name = clean(b.name, 80), email = clean(b.email, 120).toLowerCase() || null;
+    if (name.length < 2) throw new Oops("Please type the mentor's first and last name.");
+    if (email && !emailOk(email)) throw new Oops("Please check the email address, or leave it empty.");
+    const [mt] = await sql`insert into mentors (name, email, phone) values (${name}, ${email}, ${clean(b.phone, 30)}) returning id, key, name`;
+    return { mentor: mt };
+  },
+
+  async admin_mentor_remove(b) {
+    await requireAdmin(b.token);
+    await sql`update mentors set removed_at = now() where id = ${Number(b.id)}`;
+    await sql`update bq_threads set claimed_by = null, claimed_at = null where claimed_by = ${Number(b.id)}`;
+    return { ok: true };
+  },
+
+  async mentor_me(b) {
+    const mt = await mentorByKey(b.m);
+    return { name: mt.name };
+  },
+
+  async mentor_bq_list(b) {
+    await mentorByKey(b.m);
+    return { threads: await bqList() };
+  },
+
+  async mentor_bq_thread(b) {
+    await mentorByKey(b.m);
+    return await bqThread(Number(b.id));
+  },
+
+  async mentor_bq_claim(b) {
+    const mt = await mentorByKey(b.m);
+    const id = Number(b.id);
+    if (b.release) await sql`update bq_threads set claimed_by = null, claimed_at = null where id = ${id} and claimed_by = ${mt.id}`;
+    else {
+      const [t] = await sql`update bq_threads set claimed_by = ${mt.id}, claimed_at = now() where id = ${id} and (claimed_by is null or claimed_by = ${mt.id}) returning id`;
+      if (!t) throw new Oops("Another mentor is already answering this one.");
     }
+    return { ok: true };
+  },
+
+  async mentor_bq_reply(b) {
+    const mt = await mentorByKey(b.m);
+    await bqReply(Number(b.id), b, mt.name, mt.id);
     return { ok: true };
   },
 
@@ -728,7 +815,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_members(b) {
     await requireAdmin(b.token);
     const last10 = (await sql`select id from prayers where sent_at is not null order by sent_at desc, id desc limit 10`).map((r) => r.id);
-    const members = await sql`select m.id, m.name, m.email, m.phone, m.joined_at, m.loc_team, m.ent_team, m.part_team,
+    const members = await sql`select m.id, m.name, m.email, m.phone, m.parent_ok_at, m.parent_ok_note, m.joined_at, m.loc_team, m.ent_team, m.part_team,
         l.name as loc, e.name as ent, p.name as part,
         (select count(distinct x.prayer_id) from opens x where x.member_id = m.id and x.prayer_id = any(${last10}))::int as last10
       from members m left join teams l on l.id = m.loc_team left join teams e on e.id = m.ent_team left join teams p on p.id = m.part_team
@@ -793,6 +880,8 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     }
     const loc = await teamOk(b.loc, "loc"), ent = await teamOk(b.ent, "ent"), part = await teamOk(b.part, "part");
     await sql`update members set name = ${name}, email = ${email}, phone = ${phone}, loc_team = ${loc}, ent_team = ${ent}, part_team = ${part} where id = ${m.id}`;
+    if (b.parent_ok !== undefined) await sql`update members set parent_ok_at = case when ${!!b.parent_ok} then coalesce(parent_ok_at, now()) else null end,
+      parent_ok_note = ${clean(b.parent_ok_note, 200)} where id = ${m.id}`;
     if (email) await sql`delete from no_email where email = ${email}`;
     return { ok: true };
   },
