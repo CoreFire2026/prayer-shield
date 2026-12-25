@@ -269,7 +269,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-18 text from my phone" }; },
+  async ping() { return { ok: true, version: "2026-12-25 corefireprayer.org" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
