@@ -1,11 +1,11 @@
 3.6.0
-A new version of Supabase CLI is available: v3.7.0 (currently installed v3.6.0)
+A new version of Supabase CLI is available: v3.8.0 (currently installed v3.6.0)
 We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
 Target: project eoqfeppcdundscdptezh
 Confirmed by --yes: Deploy 1 Function on project eoqfeppcdundscdptezh
 Uploading asset (api): supabase/functions/api/index.ts
 Deployed Functions on project eoqfeppcdundscdptezh: api
 You can inspect your deployment in the Dashboard: https://supabase.com/dashboard/project/eoqfeppcdundscdptezh/functions
-A new version of Supabase CLI is available: v3.7.0 (currently installed v3.6.0)
+A new version of Supabase CLI is available: v3.8.0 (currently installed v3.6.0)
 We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
 exit 0
