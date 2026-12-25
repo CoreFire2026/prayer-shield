@@ -17,13 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with: { version: latest }
       - name: Save SITE_URL
         run: |
           url=$(tr -d ' \r\n' < server/site-url.txt)
-          supabase secrets set "SITE_URL=$url" --project-ref "$PROJECT"
-          echo "SITE_URL set to $url at $(date -u)" > server/sql/results/site-url-log.txt
+          body=$(jq -n --arg v "$url" '[{name: "SITE_URL", value: $v}]')
+          code=$(curl -s -o resp.txt -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT/secrets" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" -d "$body")
+          echo "Supabase answered $code"; cat resp.txt; echo
+          [ "$code" -lt 300 ] || exit 1
+          mkdir -p server/sql/results
+          echo "SITE_URL set to $url at $(date -u) (Supabase answered $code)" > server/sql/results/site-url-log.txt
       - name: Check the server
         run: |
           curl -s -X POST "https://$PROJECT.supabase.co/functions/v1/api" -H 'content-type: application/json' -d '{"action":"ping"}' | tee -a server/sql/results/site-url-log.txt
