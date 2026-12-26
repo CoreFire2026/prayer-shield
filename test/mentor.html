@@ -65,6 +65,7 @@ async function thread(id, msg){
       <p class="small" style="margin:4px 0"><strong>Questions to ask next:</strong> ${esc(g.ask)}</p>
       <p class="small" style="margin:8px 0 4px"><strong>Tap a verse to add it to your reply:</strong></p>
       ${g.verses.map((v, i) => `<button type="button" class="sec" data-gv="${i}" style="width:100%;text-align:left;margin:4px 0;min-height:44px;font-size:15px"><strong>${esc(v[0])}</strong> ${esc(v[1].length > 90 ? v[1].slice(0, 88) + '…' : v[1])}</button>`).join('')}
+      <p class="small muted" style="margin:8px 0 0">Verses: EasyEnglish Bible. ${esc(BQX.EASY_CREDIT)}</p>
       <p class="small muted" style="margin:8px 0 0">Mentoring style: start with something true and good in their answer, ask before telling, share one or two verses, and ask them to explain the verse in their own words.</p></details>
     <h3 style="margin-top:18px">Your reply</h3>
     <textarea id="rText"></textarea>

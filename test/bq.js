@@ -38,7 +38,7 @@ const postHTML = (p, mine, name) => {
   </div>`;
 };
 // Mentor Guide (Version 5 of the Bible Questions document, Dec 25, 2026): for each question, what a Solid answer shows,
-// questions to ask next, and key verses (King James Version) that fill in with one tap.
+// questions to ask next, and key verses (EasyEnglish Bible) that fill in with one tap.
 const GUIDE = [
 {
 "solid": "Honest about where they are today; names what faith means to them; connects faith to daily choices, not only Sundays.",
@@ -46,11 +46,11 @@ const GUIDE = [
 "verses": [
 [
 "Hebrews 11:6",
-"But without faith it is impossible to please him: for he that cometh to God must believe that he is, and that he is a rewarder of them that diligently seek him."
+"Unless we trust God, it is impossible for us to make God happy. Anyone who comes to God must believe that God is there. They must also believe that God helps everyone who wants to know him."
 ],
 [
 "Matthew 22:37",
-"Jesus said unto him, Thou shalt love the Lord thy God with all thy heart, and with all thy soul, and with all thy mind."
+"Jesus replied to him, ‘You should love the Lord your God completely: Love him with all your mind. Love him with all that you are. Love him in all that you think."
 ]
 ]
 },
@@ -60,11 +60,11 @@ const GUIDE = [
 "verses": [
 [
 "2 Timothy 3:16–17",
-"All scripture is given by inspiration of God, and is profitable for doctrine, for reproof, for correction, for instruction in righteousness: That the man of God may be perfect, throughly furnished unto all good works."
+"Everything that is written in the Bible comes from God's Spirit. It helps us in many ways. The Bible teaches us what is true. It warns us when we are doing wrong things. It shows us what is right. It teaches us how to live good lives. As a result, people who want to serve God can know how to live properly. They will be people who are ready to do all kinds of good things."
 ],
 [
 "Psalm 119:105",
-"Thy word is a lamp unto my feet, and a light unto my path."
+"Your word is like a lamp that shines as my guide. It shows me the right way to live."
 ]
 ]
 },
@@ -74,15 +74,15 @@ const GUIDE = [
 "verses": [
 [
 "Genesis 1:27",
-"So God created man in his own image, in the image of God created he him; male and female created he them."
+"God made humans. He made them to be like himself. He made them to be male and female."
 ],
 [
 "Psalm 51:5",
-"Behold, I was shapen in iniquity; and in sin did my mother conceive me."
+"Yes, even from the day I was born I have done bad things. I have always been guilty of sin."
 ],
 [
 "Romans 3:23",
-"For all have sinned, and come short of the glory of God;"
+"All people have done wrong things. Nobody is as good as God in his glory wants them to be."
 ]
 ]
 },
@@ -92,11 +92,11 @@ const GUIDE = [
 "verses": [
 [
 "John 1:14",
-"And the Word was made flesh, and dwelt among us, (and we beheld his glory, the glory as of the only begotten of the Father,) full of grace and truth."
+"The Word became human. He lived among us. We saw his great glory. He has the glory of the Father's one true Son. He is full of God's grace and his truth."
 ],
 [
 "John 14:6",
-"Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me."
+"Jesus answered, ‘I am the way. I am the truth. I am the life. Nobody comes to the Father except by me."
 ]
 ]
 },
@@ -106,11 +106,11 @@ const GUIDE = [
 "verses": [
 [
 "Hebrews 4:15",
-"For we have not an high priest which cannot be touched with the feeling of our infirmities; but was in all points tempted like as we are, yet without sin."
+"Jesus, our great priest understands us. He knows how weak we are. He knows that we sometimes want to do wrong things. The devil tried to make him do all those same kinds of wrong things. But Jesus never did anything wrong."
 ],
 [
 "2 Corinthians 5:21",
-"For he hath made him to be sin for us, who knew no sin; that we might be made the righteousness of God in him."
+"Christ never did any wrong thing, but God punished him as if he had. He died as punishment for our sins. As a result, we become right with God when we belong to Christ. We become right, because he is right."
 ]
 ]
 },
@@ -120,15 +120,15 @@ const GUIDE = [
 "verses": [
 [
 "Romans 5:8",
-"But God commendeth his love toward us, in that, while we were yet sinners, Christ died for us."
+"But God has shown us how much he loves us. Even when we still did not obey God, Christ died on our behalf."
 ],
 [
 "1 Corinthians 15:3–4",
-"For I delivered unto you first of all that which I also received, how that Christ died for our sins according to the scriptures; And that he was buried, and that he rose again the third day according to the scriptures:"
+"I received the good news from Christ, and I told that message to you. I told you the most important things: Christ died as a sacrifice for our sins. The Bible already said how that would happen. People buried his dead body. On the third day after that, God raised him up to live again. The Bible speaks about that too."
 ],
 [
 "Romans 6:23",
-"For the wages of sin is death; but the gift of God is eternal life through Jesus Christ our Lord."
+"If you serve sin as your master, it will pay you with death. But if you belong to our Lord Jesus Christ, God gives you a gift! That gift is life with God for ever."
 ]
 ]
 },
@@ -138,11 +138,11 @@ const GUIDE = [
 "verses": [
 [
 "Ephesians 2:8–9",
-"For by grace are ye saved through faith; and that not of yourselves: it is the gift of God: Not of works, lest any man should boast."
+"When you believed in Jesus, God saved you because he is very kind. You could not save yourselves, but that is God's gift to you. He has not saved you as a result of any good things that you have done. So nobody has any reason to be proud about it."
 ],
 [
 "Ephesians 2:10",
-"For we are his workmanship, created in Christ Jesus unto good works, which God hath before ordained that we should walk in them."
+"It is God who has worked in us to make us what we are. He has given us a new life because we are united with Christ Jesus. He saved us so that now we can do good things in our lives. Those are good things that he has already prepared for us to do."
 ]
 ]
 },
@@ -152,19 +152,19 @@ const GUIDE = [
 "verses": [
 [
 "John 3:3",
-"Jesus answered and said unto him, Verily, verily, I say unto thee, Except a man be born again, he cannot see the kingdom of God."
+"Jesus replied, ‘I tell you this. Unless a person is born from above, they cannot understand the kingdom of God.’"
 ],
 [
 "John 1:12",
-"But as many as received him, to them gave he power to become the sons of God, even to them that believe on his name:"
+"But some people did accept him and they believed in him. He gave authority to those people to become God's children."
 ],
 [
 "Romans 10:9",
-"That if thou shalt confess with thy mouth the Lord Jesus, and shalt believe in thine heart that God hath raised him from the dead, thou shalt be saved."
+"The message is this: you must say clearly that Jesus is the Lord. Also, you must believe deep inside yourself that God raised him to life again after his death. Then God will save you."
 ],
 [
 "2 Corinthians 5:17",
-"Therefore if any man be in Christ, he is a new creature: old things are passed away; behold, all things are become new."
+"When anyone belongs to Christ, they become a new person. Their old way of life has gone. Their new life has begun!"
 ]
 ]
 },
@@ -174,11 +174,11 @@ const GUIDE = [
 "verses": [
 [
 "Philippians 4:6–7",
-"Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God. And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus."
+"Do not worry about anything. Instead, pray to God about everything. Ask him to help you with the things that you need. And thank him for his help. If you do that, God will give you peace in your minds. That peace is so great that nobody can completely understand it. You will not worry or be afraid, because you belong to Christ Jesus."
 ],
 [
 "1 John 5:14",
-"And this is the confidence that we have in him, that, if we ask any thing according to his will, he heareth us:"
+"Also, we can trust God to help us when we turn to him. We know that he will hear us. When we ask for anything that he wants us to have, he listens to us."
 ]
 ]
 },
@@ -188,15 +188,15 @@ const GUIDE = [
 "verses": [
 [
 "1 John 4:4",
-"Ye are of God, little children, and have overcome them: because greater is he that is in you, than he that is in the world."
+"My little children, you belong to God. You have won against those people with a false message. You have been able to do that because God's Holy Spirit is in you. He is more powerful than the spirit that belongs to this world."
 ],
 [
 "Ephesians 6:10–11",
-"Finally, my brethren, be strong in the Lord, and in the power of his might. Put on the whole armour of God, that ye may be able to stand against the wiles of the devil."
+"At the end of my letter, I want to say this to you: Be strong with the strength of the Lord. Let his great power make you strong. Use all the help that God gives to us. Then you can be like a soldier who fights against the devil. You must put on the whole armour that God gives to us. The devil attacks us in clever ways, and we need to be strong."
 ],
 [
 "James 4:7",
-"Submit yourselves therefore to God. Resist the devil, and he will flee from you."
+"So obey God's authority. Be strong against the devil and he will run away from you."
 ]
 ]
 },
@@ -206,15 +206,15 @@ const GUIDE = [
 "verses": [
 [
 "1 Corinthians 10:31",
-"Whether therefore ye eat, or drink, or whatsoever ye do, do all to the glory of God."
+"Whatever you are doing, give honour to God. That includes when you eat food, or when you drink anything."
 ],
 [
 "Matthew 5:16",
-"Let your light so shine before men, that they may see your good works, and glorify your Father which is in heaven."
+"You must be sure that your light shines well. Then you will give light to other people. They will see all the good things that you do. Then they will praise God, who is your Father in heaven.’"
 ],
 [
 "Micah 6:8",
-"He hath shewed thee, O man, what is good; and what doth the LORD require of thee, but to do justly, and to love mercy, and to walk humbly with thy God?"
+"No! The Lord has told each of you what is good. He has shown you how he wants you to live. You must do what is right and fair. You must always be kind to other people. And you must be careful to obey your God."
 ]
 ]
 },
@@ -224,14 +224,15 @@ const GUIDE = [
 "verses": [
 [
 "Philippians 4:11–13",
-"Not that I speak in respect of want: for I have learned, in whatsoever state I am, therewith to be content. I know both how to be abased, and I know how to abound: every where and in all things I am instructed both to be full and to be hungry, both to abound and to suffer need. I can do all things through Christ which strengtheneth me."
+"When I say this, it is not because I need anything. I have learned to be happy, whatever things may happen to me. I know how to be happy when I need things. I also know how to be happy when I have more than enough. I have learned this secret. I can be happy when I have enough food to eat, and also when I am hungry. I can be happy when I have plenty of things, and also when I have nothing. I can do all these things because Christ makes me strong."
 ],
 [
-"Nehemiah 8:10 (end of the verse)",
-"…for the joy of the LORD is your strength."
+"Nehemiah 8:10",
+"Nehemiah said to the people, ‘Go to your homes and eat some good food. Drink sweet drinks. Share your food and your drink with people who do not have enough for themselves. This is a holy day for our Lord, so do not be sad. The Lord will give you joy so that you can be strong.’"
 ]
 ]
 }
 ];
-window.BQX = {BQ, BQS, bqPill, BQ_EXAMPLES, postHTML, GUIDE};
+const EASY_CREDIT = 'Scripture quotations are from the EasyEnglish Bible Copyright © MissionAssist 2018, 2024 – UK Charitable Incorporated Organisation 1162807. Used by permission. All rights reserved.';
+window.BQX = {EASY_CREDIT, BQ, BQS, bqPill, BQ_EXAMPLES, postHTML, GUIDE};
 })();

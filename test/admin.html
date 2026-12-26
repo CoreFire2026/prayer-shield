@@ -162,7 +162,8 @@ const guideBox = qi => { const g = BQX.GUIDE[qi]; return `<details class="rankbo
   <p class="small" style="margin:8px 0 4px"><strong>A Solid answer shows:</strong> ${esc(g.solid)}</p>
   <p class="small" style="margin:4px 0"><strong>Questions to ask next:</strong> ${esc(g.ask)}</p>
   <p class="small" style="margin:8px 0 4px"><strong>Tap a verse to add it to your reply:</strong></p>
-  ${g.verses.map((v, i) => `<button type="button" class="sec" data-gv="${i}" style="width:100%;text-align:left;margin:4px 0;min-height:44px;font-size:15px"><strong>${esc(v[0])}</strong> ${esc(v[1].length > 90 ? v[1].slice(0, 88) + '…' : v[1])}</button>`).join('')}</details>`; };
+  ${g.verses.map((v, i) => `<button type="button" class="sec" data-gv="${i}" style="width:100%;text-align:left;margin:4px 0;min-height:44px;font-size:15px"><strong>${esc(v[0])}</strong> ${esc(v[1].length > 90 ? v[1].slice(0, 88) + '…' : v[1])}</button>`).join('')}
+  <p class="small muted" style="margin:8px 0 0">Verses: EasyEnglish Bible. ${esc(BQX.EASY_CREDIT)}</p></details>`; };
 let guideQi = 0;
 const wireGuide = () => document.querySelectorAll('[data-gv]').forEach(b => b.onclick = () => {
   const qi = BQX.BQ.indexOf($('.req').textContent); const v = BQX.GUIDE[qi >= 0 ? qi : guideQi].verses[Number(b.dataset.gv)];

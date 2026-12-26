@@ -224,6 +224,7 @@ async function bqView(qi, msg){
     ${mine ? `<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="pri" id="bqAns" data-kind="thought">Add a new thought</button><button class="pri" id="bqAsk">Ask my mentor</button><button class="sec" id="bqCom">Send comment</button></div>`
       : `<div class="row" style="margin-top:10px"><button class="pri" id="bqAns" data-kind="answer">Send answer</button><button class="sec" id="bqCom">Send comment</button></div>`}
     <div id="bqMsg">${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}</div>
+    ${mine && mine.posts.some(p => p.verse_text) ? `<p class="small muted" style="margin-top:16px">${esc(BQX.EASY_CREDIT)}</p>` : ''}
     <div class="navrow">${qi > 0 ? `<button class="sec" data-gq="${qi-1}">← Previous</button>` : ''}${qi < 11 ? `<button class="sec" data-gq="${qi+1}">Next →</button>` : ''}<button class="sec" id="bqAll">All questions</button></div>`, false);
   backTo = bqList;
   const send = async kind => {
