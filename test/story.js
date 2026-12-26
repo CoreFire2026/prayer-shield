@@ -94,8 +94,9 @@ PS.updatesHTML = (e, tools) => {
   const u = e.updates; if (!u.length) return '';
   const early = u.slice(0, Math.max(0, u.length - 2)), late = u.slice(-2);
   return `<div class="ups"><div class="upsh">${plural(u.length, 'update', 'updates')}</div>
-    ${early.length ? `<button class="sec upbtn" data-ups="1">Show ${plural(early.length, 'earlier update', 'earlier updates')} ↑</button><div class="hide">${early.map(x => updHTML(x, tools)).join('')}</div>` : ''}
-    ${late.map(x => updHTML(x, tools)).join('')}</div>`;
+    ${early.length ? `<button class="sec upbtn" data-ups="${early.length}">Show ${plural(early.length, 'earlier update', 'earlier updates')} ↑</button><div class="hide">${early.map(x => updHTML(x, tools)).join('')}</div>` : ''}
+    ${late.map(x => updHTML(x, tools)).join('')}
+    ${early.length ? `<button class="sec upbtn hide" data-upsless="1">Show fewer updates ↑</button>` : ''}</div>`;
 };
 
 // One entry, as it looks in the full list. tools: 'admin' or 'mine' adds the buttons to add an update and edit.
@@ -134,9 +135,25 @@ PS.fullCount = (p, order, eid) => { const i = PS.sortBy(p.entries, order).findIn
 PS.goTo = eid => { const el = eid && document.getElementById('ent-' + eid); if (!el) return; el.scrollIntoView({block:'start'}); window.scrollBy(0, -8); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2600); };
 
 PS.rankRow = (cur, attr) => `<div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" ${attr}="${n}" aria-pressed="${n === cur}">${n}</button>`).join('')}</div>`;
+// "Read more" opens a long text, and "Show less" closes it again. "Show earlier updates" opens the full list of updates,
+// and "Show fewer updates" (at the top and at the bottom) goes back to the two most recent. After closing, the page stays
+// where the reader was, so they can keep scrolling through the entries.
+const keepInView = el => { const r = el.getBoundingClientRect(); if (r.top < 0) { el.scrollIntoView({block:'start'}); window.scrollBy(0, -12); } };
 PS.wireMore = root => {
-  root.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { b.previousElementSibling.classList.remove('clampL'); b.remove(); });
-  root.querySelectorAll('[data-ups]').forEach(b => b.onclick = () => { b.nextElementSibling.classList.remove('hide'); b.remove(); });
+  root.querySelectorAll('[data-more]').forEach(b => b.onclick = () => {
+    const t = b.previousElementSibling, open = t.classList.toggle('clampL') === false;
+    b.textContent = open ? 'Show less ↑' : 'Read more ↓';
+    if (!open) keepInView(t);
+  });
+  root.querySelectorAll('[data-ups]').forEach(b => {
+    const box = b.closest('.ups'), more = b.nextElementSibling, less = box.querySelector('[data-upsless]'), n = Number(b.dataset.ups);
+    const set = open => {
+      more.classList.toggle('hide', !open); less.classList.toggle('hide', !open);
+      b.textContent = open ? 'Show fewer updates ↓' : `Show ${n} earlier update${n === 1 ? '' : 's'} ↑`;
+    };
+    b.onclick = () => set(more.classList.contains('hide'));
+    less.onclick = () => { set(false); keepInView(box); };
+  });
 };
 
 // A date someone chooses: a full day, a month and year, or a year only.
