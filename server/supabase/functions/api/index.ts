@@ -102,8 +102,12 @@ async function emailLink(m: { key: string; name: string; email: string }, welcom
 }
 
 async function sendPrayer(id: number) {
-  const [p] = await sql`update prayers set sent_at = now(), last_sent_at = now() where id = ${id} and sent_at is null returning id, email_subject, email_text`;
+  const [p] = await sql`update prayers set sent_at = now(), last_sent_at = now() where id = ${id} and sent_at is null returning id, request, email_subject, email_text`;
   if (!p) return 0;
+  // Part 3 becomes the first entry in the story of this prayer.
+  const [e] = await sql`insert into entries (prayer_id, happened_on, what, kind, status)
+    values (${id}, (now() at time zone ${TZ})::date, ${p.request}, 'note', 'progress') returning id`;
+  await sql`update prayers set req_entry_id = ${e.id}, req_update_id = null where id = ${id}`;
   const ms = await sql`select key, name, email from members where left_at is null and email is not null`;
   const subject = p.email_subject || USUAL.prayerSubject;
   const html = emailHtml({
@@ -118,18 +122,34 @@ async function sendPrayer(id: number) {
 
 // Send a prayer again: the same prayer request, a new round of counting.
 async function sendAgain(sendId: number) {
-  const [s] = await sql`update prayer_sends set sent_at = now() where id = ${sendId} and sent_at is null returning prayer_id, round, email_subject, email_text`;
+  const [s] = await sql`update prayer_sends set sent_at = now() where id = ${sendId} and sent_at is null
+    returning prayer_id, round, email_subject, email_text, thanks, protection, request, verse, add_to_entry, entry_label`;
   if (!s) return 0;
   await sql`update prayers set round = ${s.round}, last_sent_at = now() where id = ${s.prayer_id}`;
+  const isNew = s.request != null;   // a new prayer in this story (not the same prayer again)
+  if (isNew) {
+    await sql`update prayers set thanks = ${s.thanks ?? ""}, protection = ${s.protection ?? ""}, request = ${s.request}, verse = ${s.verse ?? ""} where id = ${s.prayer_id}`;
+    const label = LABELS.includes(String(s.entry_label ?? "")) && s.entry_label != null ? String(s.entry_label) : null;
+    const [target] = s.add_to_entry ? await sql`select id from entries where id = ${s.add_to_entry} and prayer_id = ${s.prayer_id}` : [];
+    if (target) {
+      const [u] = await sql`insert into updates (entry_id, what) values (${target.id}, ${s.request}) returning id`;
+      if (label !== null) await sql`update entries set status = ${label} where id = ${target.id}`;
+      await sql`update prayers set req_entry_id = ${target.id}, req_update_id = ${u.id} where id = ${s.prayer_id}`;
+    } else {
+      const [e] = await sql`insert into entries (prayer_id, happened_on, what, kind, status)
+        values (${s.prayer_id}, (now() at time zone ${TZ})::date, ${s.request}, 'note', ${label ?? "progress"}) returning id`;
+      await sql`update prayers set req_entry_id = ${e.id}, req_update_id = null where id = ${s.prayer_id}`;
+    }
+  }
   const ms = await sql`select key, name, email from members where left_at is null and email is not null`;
-  const subject = s.email_subject || USUAL.againSubject;
+  const subject = s.email_subject || (isNew ? USUAL.prayerSubject : USUAL.againSubject);
   const html = emailHtml({
     heading: esc(subject),
-    text: emailWords(s.email_text || USUAL.againText),
-    button: "Open the Prayer",
+    text: emailWords(s.email_text || (isNew ? USUAL.prayerText : USUAL.againText)),
+    button: isNew ? "Open Today’s Prayer" : "Open the Prayer",
     link: "{{ params.link }}",
   });
-  return sendEmails("prayer again", subject, html,
+  return sendEmails(isNew ? "prayer" : "prayer again", subject, html,
     ms.map((m) => ({ email: m.email, name: m.name, params: personal(m as { key: string }, `&p=${s.prayer_id}`) })));
 }
 
@@ -217,23 +237,51 @@ const short = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1).trim() + 
 const LABEL = sql`coalesce((select e.status from entries e where e.prayer_id = p.id and e.status <> 'same'
   order by e.happened_on desc, e.id desc limit 1), p.status)`;
 const LABELS = ["", "answered", "progress", "differently"];
+// A date someone chose: a full day, a month and year, or a year only. Returns the first day of that span.
+const PRECS = ["day", "month", "year"];
+const chosenDate = (v: unknown, precIn: unknown, required = true) => {
+  const prec = PRECS.includes(String(precIn)) ? String(precIn) : "day";
+  const t = clean(v, 10);
+  if (!t) { if (required) throw new Oops("Please check the date."); return { day: null, prec }; }
+  const m = t.match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
+  if (!m) throw new Oops("Please check the date.");
+  const day = prec === "year" ? `${m[1]}-01-01` : prec === "month" ? `${m[1]}-${m[2] ?? "01"}-01` : `${m[1]}-${m[2] ?? "01"}-${m[3] ?? "01"}`;
+  if (isNaN(Date.parse(day)) || Number(m[1]) < 1900 || Date.parse(day) > Date.now() + 86400000) throw new Oops("Please check the date.");
+  return { day, prec };
+};
+// "Who" and "Where": up to 3 names each, separated by commas.
+const names3 = (v: unknown, label: string, max: number) => {
+  const list = clean(v, max).split(",").map((x) => x.trim()).filter(Boolean);
+  if (list.length > 3) throw new Oops(`Please list up to 3 for “${label}.” For more, start a new entry.`);
+  return list.join(", ");
+};
+// The updates inside each entry, as JSON for the pages.
+const UPD = (col: string) => sql`coalesce((select json_agg(json_build_object('id', u.id, 'what', u.what, 'chosen_on', u.chosen_on, 'chosen_prec', u.chosen_prec,
+  'created_at', u.created_at) order by u.created_at, u.id) from updates u where u.${sql(col)} = e.id), '[]')`;
+// Sorting keys for a prayer request: its newest activity and its oldest date (chosen dates first).
+const PKEYS = sql`greatest(coalesce(p.last_sent_at, p.sent_at)::date,
+    (select max(e.happened_on) from entries e where e.prayer_id = p.id),
+    (select max((u.created_at at time zone 'America/Chicago')::date) from updates u join entries e on e.id = u.entry_id where e.prayer_id = p.id)) as new_at,
+  least(p.sent_at::date, (select min(e.happened_on) from entries e where e.prayer_id = p.id),
+    (select min(u.chosen_on) from updates u join entries e on e.id = u.entry_id where e.prayer_id = p.id)) as old_at,
+  (select count(*) from entries e where e.prayer_id = p.id and e.status in ('answered','differently'))::int as answered`;
 
 // Shared checks for an entry that is added or edited.
 const entryFields = (b: any) => {
   const what = cleanText(b.what, 6000);
   if (!what) throw new Oops("Please write what happened.");
-  const day = clean(b.happened_on, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(Date.parse(day))) throw new Oops("Please check the date.");
+  const { day, prec } = chosenDate(b.happened_on, b.date_prec);
   const kind = ["good", "note", "hard"].includes(String(b.kind)) ? String(b.kind) : "note";
   const status = ["same", ...LABELS].includes(String(b.status ?? "same")) ? String(b.status ?? "same") : "same";
-  return { what, day, kind, status };
+  return { what, day: day as string, prec, kind, status, who: names3(b.who, "Who", 200), place: names3(b.place, "Where", 160) };
 };
 // My Prayers, with their entries, for one person (or for everyone, on the admin side).
 // deno-lint-ignore no-explicit-any
-const myPrayers = (where: any) => sql`select p.id, p.request, p.imp, p.rank_log, p.created_at as sent_at, m.name,
+const myPrayers = (where: any) => sql`select p.id, p.title, p.request, p.imp, p.rank_log, p.created_at as sent_at, m.name,
     coalesce((select e.status from my_entries e where e.my_prayer_id = p.id and e.status <> 'same' order by e.happened_on desc, e.id desc limit 1), p.status) as status,
-    coalesce((select json_agg(json_build_object('id', e.id, 'happened_on', e.happened_on, 'what', e.what, 'imp', e.imp, 'rank_log', e.rank_log,
-        'kind', e.kind, 'status', e.status) order by e.happened_on, e.id) from my_entries e where e.my_prayer_id = p.id), '[]') as entries
+    coalesce((select json_agg(json_build_object('id', e.id, 'happened_on', e.happened_on, 'date_prec', e.date_prec, 'what', e.what, 'imp', e.imp, 'rank_log', e.rank_log,
+        'kind', e.kind, 'status', e.status, 'who', e.who, 'place', e.place, 'created_at', e.created_at, 'updates', ${UPD("my_entry_id")}) order by e.happened_on, e.id)
+      from my_entries e where e.my_prayer_id = p.id), '[]') as entries
   from my_prayers p join members m on m.id = p.member_id where ${where} order by p.created_at desc`;
 const imp10 = (v: unknown) => { const n = Math.round(Number(v)); if (!(n >= 1 && n <= 10)) throw new Oops("Please choose a number from 1 to 10."); return n; };
 async function teamOk(id: unknown, grp: string) {
@@ -316,7 +364,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-25 mentors" }; },
+  async ping() { return { ok: true, version: "2026-12-26 titles and updates" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -328,11 +376,11 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async me(b) {
     const m = await memberByKey(b.key);
     if (m.left_at) return { left: true, name: m.name };
-    const prayers = await sql`select p.id, p.thanks, p.protection, p.request, p.verse, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.sent_at as first_sent, p.round, p.imp, p.top_spot, ${LABEL} as status,
+    const prayers = await sql`select p.id, p.title, p.req_entry_id, p.req_update_id, p.thanks, p.protection, p.request, p.verse, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.sent_at as first_sent, p.round, p.imp, p.top_spot, ${LABEL} as status,
         (select count(*) from opens o where o.prayer_id = p.id and o.round = p.round)::int as prayed,
         exists (select 1 from opens o where o.prayer_id = p.id and o.round = p.round and o.member_id = ${m.id}) as opened,
-        coalesce((select json_agg(json_build_object('id', e.id, 'happened_on', e.happened_on, 'what', e.what, 'imp', e.imp,
-            'kind', e.kind, 'status', e.status, 'who', e.who, 'place', e.place, 'value', e.value) order by e.happened_on, e.id)
+        coalesce((select json_agg(json_build_object('id', e.id, 'happened_on', e.happened_on, 'date_prec', e.date_prec, 'what', e.what, 'imp', e.imp,
+            'kind', e.kind, 'status', e.status, 'who', e.who, 'place', e.place, 'value', e.value, 'created_at', e.created_at, 'updates', ${UPD("entry_id")}) order by e.happened_on, e.id)
           from entries e where e.prayer_id = p.id and e.share), '[]') as entries
       from prayers p where p.sent_at is not null order by coalesce(p.last_sent_at, p.sent_at) desc, p.id desc`;
     const last10 = prayers.slice(0, 10);
@@ -417,14 +465,14 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
 
   async admin_home(b) {
     await requireAdmin(b.token);
-    const sent = await sql`select id, request, coalesce(last_sent_at, sent_at) as sent_at from prayers where sent_at is not null order by coalesce(last_sent_at, sent_at) desc, id desc limit 8`;
+    const sent = await sql`select id, coalesce(nullif(title, ''), request) as request, coalesce(last_sent_at, sent_at) as sent_at from prayers where sent_at is not null order by coalesce(last_sent_at, sent_at) desc, id desc limit 8`;
     const recent = [];
     for (const p of sent) recent.push({ id: p.id, title: short(p.request), sent_at: p.sent_at, ...(await coverage(p.id)) });
     const scheduled = [
       ...(await sql`select id, request, send_at from prayers where sent_at is null order by send_at`)
         .map((p) => ({ id: p.id, title: short(p.request), send_at: p.send_at })),
-      ...(await sql`select s.id, p.request, s.send_at from prayer_sends s join prayers p on p.id = s.prayer_id where s.sent_at is null order by s.send_at`)
-        .map((s) => ({ id: s.id, again: true, title: "Again: " + short(s.request), send_at: s.send_at })),
+      ...(await sql`select s.id, coalesce(nullif(p.title, ''), p.request) as ptitle, s.request is not null as fresh, s.send_at from prayer_sends s join prayers p on p.id = s.prayer_id where s.sent_at is null order by s.send_at`)
+        .map((s) => ({ id: s.id, again: true, title: (s.fresh ? "New prayer in: " : "Again: ") + short(s.ptitle), send_at: s.send_at })),
     ];
     const [{ total }] = await sql`select count(*)::int as total from members where left_at is null and email is not null`;
     let topTeam = null;
@@ -443,7 +491,25 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const when = b.send_at ? new Date(String(b.send_at)) : new Date();
     if (isNaN(when.getTime())) throw new Oops("Please check the send time.");
     const eSub = clean(b.email_subject, 150), eText = cleanText(b.email_text, 3000);
-    const [p] = await sql`insert into prayers (thanks, protection, request, verse, send_at, email_subject, email_text) values (${thanks}, ${protection}, ${request}, ${verse}, ${when}, ${eSub}, ${eText}) returning id`;
+    // A new prayer inside an existing prayer request: it is sent like "send again", with new words,
+    // and part 3 becomes a new entry (or an update to an entry Coach Ty picked).
+    if (b.prayer_id) {
+      const pid = Number(b.prayer_id);
+      const [old] = await sql`select id from prayers where id = ${pid} and sent_at is not null`;
+      if (!old) throw new Oops("That prayer request was not found.");
+      const [w] = await sql`select count(*)::int as n from prayer_sends where prayer_id = ${pid} and sent_at is null`;
+      if (w.n) throw new Oops("A prayer for this prayer request is already scheduled. Cancel it first, or pick another time.");
+      const toEntry = b.add_to_entry ? Number(b.add_to_entry) : null;
+      if (toEntry) { const [e] = await sql`select id from entries where id = ${toEntry} and prayer_id = ${pid}`; if (!e) throw new Oops("That entry was not found."); }
+      const label = LABELS.includes(String(b.entry_label ?? "-")) ? String(b.entry_label) : null;
+      const [s] = await sql`insert into prayer_sends (prayer_id, round, send_at, email_subject, email_text, thanks, protection, request, verse, add_to_entry, entry_label)
+        values (${pid}, (select greatest(coalesce(max(round), 1), (select round from prayers where id = ${pid})) + 1 from prayer_sends where prayer_id = ${pid}),
+          ${when}, ${eSub}, ${eText}, ${thanks}, ${protection}, ${request}, ${verse}, ${toEntry}, ${label}) returning id`;
+      if (when.getTime() <= Date.now() + 60_000) return { id: pid, sent: await sendAgain(s.id) };
+      return { id: pid, scheduled: when.toISOString() };
+    }
+    const title = clean(b.title, 120) || short(request, 60);
+    const [p] = await sql`insert into prayers (title, thanks, protection, request, verse, send_at, email_subject, email_text) values (${title}, ${thanks}, ${protection}, ${request}, ${verse}, ${when}, ${eSub}, ${eText}) returning id`;
     if (when.getTime() <= Date.now() + 60_000) {
       const n = await sendPrayer(p.id);
       return { id: p.id, sent: n };
@@ -481,9 +547,14 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const m = await memberByKey(b.key);
     const request = cleanText(b.request, 3000);
     if (!request) throw new Oops("Please type your prayer request.");
+    const begin = cleanText(b.begin_text, 6000);
+    const c = begin ? chosenDate(b.begin_on, b.begin_prec) : null;
     const [n] = await sql`select count(*)::int as n from my_prayers where member_id = ${m.id}`;
     if (n.n >= 500) throw new Oops("You have reached the limit for this test.");
-    const [p] = await sql`insert into my_prayers (member_id, request, imp) values (${m.id}, ${request}, ${imp10(b.imp)}) returning id`;
+    const title = clean(b.title, 120) || short(request, 60);
+    const [p] = await sql`insert into my_prayers (member_id, title, request, imp) values (${m.id}, ${title}, ${request}, ${imp10(b.imp)}) returning id`;
+    // "When did this prayer begin?" becomes the first, oldest entry.
+    if (begin && c) await sql`insert into my_entries (my_prayer_id, happened_on, date_prec, what, kind, status) values (${p.id}, ${c.day}, ${c.prec}, ${begin}, 'note', 'progress')`;
     return { id: p.id };
   },
 
@@ -497,15 +568,11 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
 
   async my_entry_add(b) {
     const m = await memberByKey(b.key);
-    const what = cleanText(b.what, 6000);
-    if (!what) throw new Oops("Please write what happened.");
-    const day = clean(b.happened_on, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(Date.parse(day))) throw new Oops("Please check the date.");
+    const f = entryFields(b);
     const [p] = await sql`select id from my_prayers where id = ${Number(b.prayer)} and member_id = ${m.id}`;
     if (!p) throw new Oops("That prayer was not found.");
-    const kind = ["good", "note", "hard"].includes(String(b.kind)) ? String(b.kind) : "note";
-    const status = ["same", ...LABELS].includes(String(b.status ?? "same")) ? String(b.status ?? "same") : "same";
-    await sql`insert into my_entries (my_prayer_id, happened_on, what, imp, kind, status) values (${p.id}, ${day}, ${what}, ${imp10(b.imp)}, ${kind}, ${status})`;
+    await sql`insert into my_entries (my_prayer_id, happened_on, date_prec, what, imp, kind, status, who, place)
+      values (${p.id}, ${f.day}, ${f.prec}, ${f.what}, ${imp10(b.imp)}, ${f.kind}, ${f.status}, ${f.who}, ${f.place})`;
     return { ok: true };
   },
 
@@ -514,7 +581,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const m = await memberByKey(b.key);
     const request = cleanText(b.request, 3000);
     if (!request) throw new Oops("Please type your prayer request.");
-    await sql`update my_prayers set request = ${request} where id = ${Number(b.id)} and member_id = ${m.id}`;
+    await sql`update my_prayers set request = ${request}, title = coalesce(nullif(${clean(b.title, 120)}, ''), title) where id = ${Number(b.id)} and member_id = ${m.id}`;
     return { ok: true };
   },
 
@@ -528,8 +595,35 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async my_entry_edit(b) {
     const m = await memberByKey(b.key);
     const f = entryFields(b);
-    await sql`update my_entries e set happened_on = ${f.day}, what = ${f.what}, kind = ${f.kind}, status = ${f.status}
+    await sql`update my_entries e set happened_on = ${f.day}, date_prec = ${f.prec}, what = ${f.what}, kind = ${f.kind}, status = ${f.status}, who = ${f.who}, place = ${f.place}
       from my_prayers p where e.id = ${Number(b.id)} and p.id = e.my_prayer_id and p.member_id = ${m.id}`;
+    return { ok: true };
+  },
+
+  // Updates inside a Prayer Partner's own entries.
+  async my_update_add(b) {
+    const m = await memberByKey(b.key);
+    const what = cleanText(b.what, 6000);
+    if (!what) throw new Oops("Please write the update.");
+    const c = chosenDate(b.chosen_on, b.chosen_prec, false);
+    const [e] = await sql`select e.id from my_entries e join my_prayers p on p.id = e.my_prayer_id where e.id = ${Number(b.entry)} and p.member_id = ${m.id}`;
+    if (!e) throw new Oops("That entry was not found.");
+    await sql`insert into updates (my_entry_id, what, chosen_on, chosen_prec) values (${e.id}, ${what}, ${c.day}, ${c.prec})`;
+    if (LABELS.includes(String(b.status ?? "-"))) await sql`update my_entries set status = ${String(b.status)} where id = ${e.id}`;
+    return { ok: true };
+  },
+  async my_update_edit(b) {
+    const m = await memberByKey(b.key);
+    const what = cleanText(b.what, 6000);
+    if (!what) throw new Oops("Please write the update.");
+    const c = chosenDate(b.chosen_on, b.chosen_prec, false);
+    await sql`update updates u set what = ${what}, chosen_on = ${c.day}, chosen_prec = ${c.prec}
+      from my_entries e join my_prayers p on p.id = e.my_prayer_id where u.id = ${Number(b.id)} and u.my_entry_id = e.id and p.member_id = ${m.id}`;
+    return { ok: true };
+  },
+  async my_update_delete(b) {
+    const m = await memberByKey(b.key);
+    await sql`delete from updates u using my_entries e, my_prayers p where u.id = ${Number(b.id)} and u.my_entry_id = e.id and p.id = e.my_prayer_id and p.member_id = ${m.id}`;
     return { ok: true };
   },
 
@@ -656,7 +750,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   // ---------- prayer requests and their stories
   async admin_prayers(b) {
     await requireAdmin(b.token);
-    return { prayers: await sql`select p.id, p.request, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.imp, p.top_spot, ${LABEL} as status,
+    return { prayers: await sql`select p.id, p.title, p.request, coalesce(p.last_sent_at, p.sent_at) as sent_at, p.imp, p.top_spot, ${LABEL} as status, ${PKEYS},
         (select count(*) from entries e where e.prayer_id = p.id)::int as entries
       from prayers p where p.sent_at is not null order by p.imp desc, p.sent_at desc, p.id desc` };
   },
@@ -664,17 +758,18 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_prayer(b) {
     await requireAdmin(b.token);
     const id = Number(b.id);
-    const [p] = await sql`select p.id, p.thanks, p.protection, p.request, p.verse, p.sent_at, p.imp, p.top_spot, p.rank_log, ${LABEL} as status,
+    const [p] = await sql`select p.id, p.title, p.req_entry_id, p.req_update_id, p.thanks, p.protection, p.request, p.verse, p.sent_at, p.imp, p.top_spot, p.rank_log, ${LABEL} as status,
         (select count(*) from prayers where imp = 10 and sent_at is not null)::int as tens
       from prayers p where p.id = ${id}`;
     if (!p) throw new Oops("That prayer was not found.");
-    const entries = await sql`select id, happened_on::text as happened_on, what, imp, rank_log, kind, status, who, place, value, share
-      from entries where prayer_id = ${id} order by happened_on, id`;
+    const entries = await sql`select e.id, e.happened_on::text as happened_on, e.date_prec, e.what, e.imp, e.rank_log, e.kind, e.status, e.who, e.place, e.value, e.share,
+        e.created_at, ${UPD("entry_id")} as updates
+      from entries e where e.prayer_id = ${id} order by e.happened_on, e.id`;
     // Each sending, with how many prayed for it.
     const sends = [{ round: 1, sent_at: p.sent_at, ...(await coverage(id, 1)) }];
     for (const s of await sql`select round, sent_at from prayer_sends where prayer_id = ${id} and sent_at is not null order by round`)
       sends.push({ round: s.round, sent_at: s.sent_at, ...(await coverage(id, s.round)) });
-    const pending = await sql`select id, send_at from prayer_sends where prayer_id = ${id} and sent_at is null order by round`;
+    const pending = await sql`select id, send_at, request is not null as fresh from prayer_sends where prayer_id = ${id} and sent_at is null order by round`;
     // How many prayers were prayed between each entry and the one before it (group and personal together).
     const times = (await sql`select (opened_at at time zone ${TZ})::date::text as d from opens where prayer_id = ${id}
       union all select (opened_at at time zone ${TZ})::date::text from personal_sends where prayer_id = ${id} and opened_at is not null`).map((r) => r.d as string);
@@ -732,16 +827,11 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
 
   async admin_entry_add(b) {
     await requireAdmin(b.token);
-    const pid = Number(b.prayer), what = cleanText(b.what, 6000);
-    if (!what) throw new Oops("Please write what happened.");
-    const day = clean(b.happened_on, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(Date.parse(day))) throw new Oops("Please check the date.");
-    const kind = ["good", "note", "hard"].includes(String(b.kind)) ? String(b.kind) : "note";
-    const status = ["same", ...LABELS].includes(String(b.status ?? "same")) ? String(b.status ?? "same") : "same";
+    const pid = Number(b.prayer), f = entryFields(b);
     const [p] = await sql`select id from prayers where id = ${pid}`;
     if (!p) throw new Oops("That prayer was not found.");
-    const [e] = await sql`insert into entries (prayer_id, happened_on, what, imp, kind, status, who, place, value, share)
-      values (${pid}, ${day}, ${what}, ${imp10(b.imp)}, ${kind}, ${status}, ${clean(b.who, 200)}, ${clean(b.place, 120)}, ${clean(b.value, 40)}, ${b.share !== false})
+    const [e] = await sql`insert into entries (prayer_id, happened_on, date_prec, what, imp, kind, status, who, place, value, share)
+      values (${pid}, ${f.day}, ${f.prec}, ${f.what}, ${imp10(b.imp)}, ${f.kind}, ${f.status}, ${f.who}, ${f.place}, ${clean(b.value, 40)}, ${b.share !== false})
       returning id`;
     return { id: e.id };
   },
@@ -751,17 +841,62 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     await requireAdmin(b.token);
     const request = cleanText(b.request, 3000);
     if (!request) throw new Oops("Part 3, the specific request, cannot be empty.");
-    await sql`update prayers set thanks = ${cleanText(b.thanks, 3000)}, protection = ${cleanText(b.protection, 3000)},
-      request = ${request}, verse = ${cleanText(b.verse, 600)} where id = ${Number(b.id)}`;
+    const id = Number(b.id);
+    const [old] = await sql`select request, title, req_entry_id, req_update_id from prayers where id = ${id}`;
+    if (!old) throw new Oops("That prayer was not found.");
+    const title = b.title === undefined ? old.title : (clean(b.title, 120) || short(request, 60));
+    await sql`update prayers set title = ${title}, thanks = ${cleanText(b.thanks, 3000)}, protection = ${cleanText(b.protection, 3000)},
+      request = ${request}, verse = ${cleanText(b.verse, 600)} where id = ${id}`;
+    // Fixing part 3 also fixes the entry (or update) that holds it, if it still has the old words.
+    if (request !== old.request) {
+      if (old.req_update_id) await sql`update updates set what = ${request} where id = ${old.req_update_id} and what = ${old.request}`;
+      else if (old.req_entry_id) await sql`update entries set what = ${request} where id = ${old.req_entry_id} and what = ${old.request}`;
+    }
     return { ok: true };
   },
 
   async admin_entry_edit(b) {
     await requireAdmin(b.token);
     const f = entryFields(b);
-    await sql`update entries set happened_on = ${f.day}, what = ${f.what}, kind = ${f.kind}, status = ${f.status},
-      who = ${clean(b.who, 200)}, place = ${clean(b.place, 120)}, value = ${clean(b.value, 40)}, share = ${b.share !== false}
+    await sql`update entries set happened_on = ${f.day}, date_prec = ${f.prec}, what = ${f.what}, kind = ${f.kind}, status = ${f.status},
+      who = ${f.who}, place = ${f.place}, value = ${clean(b.value, 40)}, share = ${b.share !== false}
       where id = ${Number(b.id)}`;
+    return { ok: true };
+  },
+
+  // Move an entry (with its updates) to another prayer request.
+  async admin_entry_move(b) {
+    await requireAdmin(b.token);
+    const [p] = await sql`select id from prayers where id = ${Number(b.prayer)}`;
+    if (!p) throw new Oops("That prayer request was not found.");
+    await sql`update prayers set req_entry_id = null, req_update_id = null where req_entry_id = ${Number(b.id)} and id <> ${p.id}`;
+    await sql`update entries set prayer_id = ${p.id} where id = ${Number(b.id)}`;
+    return { ok: true };
+  },
+
+  // Updates inside Coach Ty's entries.
+  async admin_update_add(b) {
+    await requireAdmin(b.token);
+    const what = cleanText(b.what, 6000);
+    if (!what) throw new Oops("Please write the update.");
+    const c = chosenDate(b.chosen_on, b.chosen_prec, false);
+    const [e] = await sql`select id from entries where id = ${Number(b.entry)}`;
+    if (!e) throw new Oops("That entry was not found.");
+    await sql`insert into updates (entry_id, what, chosen_on, chosen_prec) values (${e.id}, ${what}, ${c.day}, ${c.prec})`;
+    if (LABELS.includes(String(b.status ?? "-"))) await sql`update entries set status = ${String(b.status)} where id = ${e.id}`;
+    return { ok: true };
+  },
+  async admin_update_edit(b) {
+    await requireAdmin(b.token);
+    const what = cleanText(b.what, 6000);
+    if (!what) throw new Oops("Please write the update.");
+    const c = chosenDate(b.chosen_on, b.chosen_prec, false);
+    await sql`update updates set what = ${what}, chosen_on = ${c.day}, chosen_prec = ${c.prec} where id = ${Number(b.id)} and entry_id is not null`;
+    return { ok: true };
+  },
+  async admin_update_delete(b) {
+    await requireAdmin(b.token);
+    await sql`delete from updates where id = ${Number(b.id)} and entry_id is not null`;
     return { ok: true };
   },
 

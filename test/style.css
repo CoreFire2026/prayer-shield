@@ -128,3 +128,16 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .planpages a{position:absolute;display:block}
 #planFab{position:fixed;left:14px;bottom:18px;z-index:50;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .againbox{border:2px dashed var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+/* Dec 26, 2026: titles, labels on entries, updates inside entries */
+.ptitle{font:800 25px/1.25 Archivo,sans-serif;margin:0 0 6px;color:var(--ink)}
+.ptl{font-weight:700}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:middle}
+.d-answered{background:#1e7b3a}.d-progress{background:#f2b705}.d-differently{background:#c8102e}
+.ups{margin:6px 0 14px;border-left:4px solid var(--line);padding-left:14px}
+.upsh{font:700 17px/1.3 Archivo,sans-serif;color:var(--soft);margin-bottom:4px}
+.up{margin:12px 0}
+.upd{font-size:16px;font-weight:700}
+.up p{font-size:18px;line-height:1.55;margin:4px 0}
+.upbtn{width:100%;min-height:44px;font-size:16px;margin:4px 0}
+.fl.hl{animation:hl 2.6s ease-out}
+@keyframes hl{0%{background:rgba(242,183,5,.35)}100%{background:transparent}}
