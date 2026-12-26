@@ -131,7 +131,7 @@ function recordOpen(p){
 
 const showPage = (html, red) => {
   $('#memberMain').classList.add('hide'); $('#memberPage').classList.remove('hide');
-  $('#pageBody').classList.toggle('rb', !!red); $('#pageBody').innerHTML = html; window.scrollTo(0,0);
+  $('#pageBody').classList.toggle('rb', red === true); $('#pageBody').classList.toggle('bare', red === 'bare'); $('#pageBody').innerHTML = html; window.scrollTo(0,0);
 };
 function openPrayer(id, toStory){
   current = data.prayers.find(x => x.id === Number(id)) || data.prayers[0];
@@ -251,10 +251,14 @@ async function mpList(){
   backTo = null;
   showPage('<p class="muted">Loading…</p>', false);
   try { await mpLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
-  $('#pageBody').innerHTML = `<h2>My Prayers</h2>
-    <p>Keep your own prayer requests here, and add to each one’s story as God answers. They are not shared with other Prayer Partners. During this testing phase, Coach Ty can read them, so maybe skip anything that would make him blush! 😊</p>
-    <button class="pri" id="mpNew" style="width:100%;margin:4px 0 10px">+ New prayer</button>
-    ${myPs.length ? `${PS.chips(mpOrder, 'data-mo')}<ul class="pl">${PS.sortBy(myPs, mpOrder).map(PS.plItem).join('')}</ul>` : '<p class="muted">You have no prayers yet. Tap “New prayer” to start.</p>'}`;
+  showPage(`<div class="card"><h2>My Prayers</h2>
+    <p>Keep your own prayer requests here, and add to each one’s story as God answers. They work just like CoreFire’s prayer requests, and they are not shared with other Prayer Partners.</p>
+    <p>We are in the first weeks of testing, and Coach Ty is still developing this part of the app. To learn how it works with real people, Coach Ty can read what is written here during this testing phase, so maybe skip anything that would make him blush! 😊</p>
+    <p>Your testing and your feedback are a real gift. Together we are building something that can help young people, especially those going through difficult situations.</p>
+    <p>After testing, your prayers will be private: only you will be able to read them, or a counselor or mentor you choose to give access to.</p>
+    <button class="pri" id="mpNew" style="width:100%;margin:4px 0 0">+ New prayer</button></div>
+    <div class="card"><h3>My prayer requests and progress</h3>
+    ${myPs.length ? `${PS.chips(mpOrder, 'data-mo')}<ul class="pl">${PS.sortBy(myPs, mpOrder).map(PS.plItem).join('')}</ul>` : '<p class="muted">You have no prayers yet. Tap “New prayer” to start.</p>'}</div>`, 'bare');
   $('#mpNew').onclick = mpNew;
   $('#pageBody').querySelectorAll('[data-mo]').forEach(b => b.onclick = () => { mpOrder = b.dataset.mo; mpList(); });
   $('#pageBody').querySelectorAll('.pl button').forEach(b => b.onclick = () => mpView(Number(b.dataset.id)));
@@ -284,17 +288,16 @@ function mpNew(){
 }
 function mpView(id){
   const p = mpFind(id); if (!p) return mpList();
-  showPage(`<p class="ptitle">${esc(PS.title(p))}</p><p class="small muted" style="margin:0">${esc(PS.fmt(p.date))} · My prayer</p>
-    <p class="req">${esc(p.request)}</p>
-    <div class="rankbox"><strong>Importance: ${p.imp} of 10</strong>${PS.rankRow(p.imp, 'data-pr')}
-      ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${r.imp} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}</div>
-    <div style="margin-top:14px">${PS.storyHTML(p, mpStory, true)}</div>
-    <button class="sec" id="mpEdit" style="width:100%;margin-top:14px">✎ Edit this prayer</button>
-    <button class="sec" id="mpBack" style="width:100%;margin-top:10px">← All my prayers</button>`, true);
+  showPage(`<article class="card prayer rb"><p class="ptitle">${esc(PS.title(p))}</p>
+      <div class="when">${esc(PS.fmt(p.date))} · My prayer</div>
+      <p class="req3">${esc(p.request)}</p>
+      <p class="small muted" style="margin:0">${PS.impDot(p.imp)} Importance ${p.imp} of 10 · change it in “Edit this prayer”</p></article>
+    <div class="card rb">${PS.storyHTML(p, mpStory, true)}</div>
+    <button class="sec" id="mpEdit" style="width:100%;margin-top:4px">✎ Edit this prayer</button>
+    <button class="sec" id="mpBack" style="width:100%;margin-top:10px">← All my prayers</button>`, 'bare');
   backTo = mpList;
   const root = $('#pageBody');
-  root.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { await api('my_rank', {key, id, imp:b.dataset.pr}); await mpLoad(); mpView(id); });
-  root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { mpStory = b.dataset.o; mpView(id); });
+  root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const y = window.scrollY; mpStory = b.dataset.o; mpView(id); window.scrollTo(0, y); });
   root.querySelectorAll('[data-e]').forEach(b => b.onclick = () => mpFull(id, Number(b.dataset.e)));
   root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => mpAdd(id));
   root.querySelectorAll('[data-all]').forEach(b => b.onclick = () => mpFull(id, null));
@@ -304,11 +307,15 @@ function mpView(id){
 function mpEdit(id){
   const p = mpFind(id);
   showPage(`<h2>Edit this prayer</h2>
+    <div class="rankbox"><strong>Importance: ${p.imp} of 10</strong>
+      <p class="small muted" style="margin:2px 0 8px">Tap a number to change it. Changes are saved with the date.</p>${PS.rankRow(p.imp, 'data-pr')}
+      ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${r.imp} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}</div>
     <label for="meTitle">Title</label><input id="meTitle" value="${esc(PS.title(p))}">
     <label for="meText">Your prayer request</label><textarea id="meText">${esc(p.request)}</textarea>
     <div class="row" style="margin-top:16px"><button class="pri" id="meSave">Save changes</button><button class="sec" id="meCancel">Cancel</button></div><div id="meErr"></div>
     <button class="sec" id="meDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this prayer</button>`, true);
   backTo = () => mpView(id);
+  $('#pageBody').querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { await api('my_rank', {key, id, imp:b.dataset.pr}); await mpLoad(); mpEdit(id); });
   $('#meCancel').onclick = () => mpView(id);
   $('#meSave').onclick = async () => {
     $('#meSave').disabled = true;
@@ -338,12 +345,22 @@ function mpFull(id, eid, count){
 }
 function mpAdd(id, e){   // with an entry: edit it; without: add a new one
   const p = mpFind(id);
+  const others = myPs.filter(x => x.id !== id);
   showPage((e ? `<div class="rankbox" style="margin-bottom:14px"><strong>Importance: ${e.imp} of 10</strong>${PS.rankRow(e.imp, 'data-er')}</div>` : '') + PS.entryForm(PS.title(p), e, false)
+    + (e && others.length ? `<div class="rankbox" style="margin-top:22px"><strong>Move this entry</strong>
+        <p class="small muted" style="margin:2px 0 8px">Moves it, with its updates, into the story of another of your prayers.</p>
+        <select id="mvTo">${others.map(x => `<option value="${x.id}">${esc(PS.title(x))}</option>`).join('')}</select>
+        <button class="sec" id="mvGo" style="width:100%;margin-top:8px">Move this entry</button></div>` : '')
     + (e ? '<button class="sec" id="fDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this entry</button>' : ''), true);
   const back = () => e ? mpFull(id, e.id) : mpView(id);
   backTo = back;
   const read = PS.wireEntryForm(e);
   $('#pageBody').querySelectorAll('[data-er]').forEach(b => b.onclick = async () => { await api('my_entry_rank', {key, id:e.id, imp:b.dataset.er}); await mpLoad(); mpAdd(id, mpFind(id).entries.find(x => x.id === e.id)); });
+  if ($('#mvGo')) $('#mvGo').onclick = async () => {
+    if (!$('#mvGo').dataset.sure){ $('#mvGo').dataset.sure = 1; $('#mvGo').textContent = 'Tap again to move it'; return; }
+    const to = Number($('#mvTo').value);
+    try { await api('my_entry_move', {key, id:e.id, prayer:to}); await mpLoad(); mpFull(to, e.id); } catch(x){ $('#fErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+  };
   if (e) $('#fDel').onclick = async () => {
     if (!$('#fDel').dataset.sure){ $('#fDel').dataset.sure = 1; $('#fDel').textContent = 'Tap again to delete this entry and its updates'; return; }
     try { await api('my_entry_delete', {key, id:e.id}); await mpLoad(); mpView(id); } catch(x){ $('#fErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; }

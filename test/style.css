@@ -141,3 +141,4 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .upbtn{width:100%;min-height:44px;font-size:16px;margin:4px 0}
 .fl.hl{animation:hl 2.6s ease-out}
 @keyframes hl{0%{background:rgba(242,183,5,.35)}100%{background:transparent}}
+#pageBody.bare{background:none;border:0;padding:0;margin:0;box-shadow:none}

@@ -364,7 +364,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-26 titles and updates" }; },
+  async ping() { return { ok: true, version: "2026-12-26 my prayers move" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -624,6 +624,15 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async my_update_delete(b) {
     const m = await memberByKey(b.key);
     await sql`delete from updates u using my_entries e, my_prayers p where u.id = ${Number(b.id)} and u.my_entry_id = e.id and p.id = e.my_prayer_id and p.member_id = ${m.id}`;
+    return { ok: true };
+  },
+
+  // Move one of my entries (with its updates) to another of my prayers.
+  async my_entry_move(b) {
+    const m = await memberByKey(b.key);
+    const [to] = await sql`select id from my_prayers where id = ${Number(b.prayer)} and member_id = ${m.id}`;
+    if (!to) throw new Oops("That prayer was not found.");
+    await sql`update my_entries e set my_prayer_id = ${to.id} from my_prayers p where e.id = ${Number(b.id)} and p.id = e.my_prayer_id and p.member_id = ${m.id}`;
     return { ok: true };
   },
 
