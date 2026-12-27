@@ -286,24 +286,8 @@ function mpNew(){
     catch(e){ $('#mpErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#mpSave').disabled = false; }
   };
 }
-function mpView(id){
-  const p = mpFind(id); if (!p) return mpList();
-  showPage(`<article class="card prayer rb"><p class="ptitle">${esc(PS.title(p))}</p>
-      <div class="when">${esc(PS.fmt(p.date))} · My prayer</div>
-      <p class="req3">${esc(p.request)}</p>
-      <p class="small muted" style="margin:0">${PS.impDot(p.imp)} Importance ${p.imp} of 10 · change it in “Edit this prayer”</p></article>
-    <div class="card rb">${PS.storyHTML(p, mpStory, true)}</div>
-    <button class="sec" id="mpEdit" style="width:100%;margin-top:4px">✎ Edit this prayer</button>
-    <button class="sec" id="mpBack" style="width:100%;margin-top:10px">← All my prayers</button>`, 'bare');
-  backTo = mpList;
-  const root = $('#pageBody');
-  root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const y = window.scrollY; mpStory = b.dataset.o; mpView(id); window.scrollTo(0, y); });
-  root.querySelectorAll('[data-e]').forEach(b => b.onclick = () => mpFull(id, Number(b.dataset.e)));
-  root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => mpAdd(id));
-  root.querySelectorAll('[data-all]').forEach(b => b.onclick = () => mpFull(id, null));
-  $('#mpBack').onclick = mpList;
-  $('#mpEdit').onclick = () => mpEdit(id);
-}
+// Tapping one of my prayers opens one page: the prayer in a red box on top, then all its entries below.
+function mpView(id){ mpFull(id, null); }
 function mpEdit(id){
   const p = mpFind(id);
   showPage(`<h2>Edit this prayer</h2>
@@ -330,16 +314,22 @@ function mpEdit(id){
 // The full list of one of my prayers: order buttons on top, and on each entry “Add an update” and “Edit.”
 function mpFull(id, eid, count){
   const p = mpFind(id); if (!p) return mpList();
-  showPage(PS.fullHTML(p, mpStory, {admin:true, mine:true, tools:'mine', count: count || (eid ? PS.fullCount(p, mpStory, eid) : 0)}), true);
-  backTo = () => mpView(id);
+  showPage(`<article class="card prayer rb"><p class="ptitle">${esc(PS.title(p))}</p>
+      <div class="when">${esc(PS.fmt(p.date))} · My prayer</div>
+      <p class="req3">${esc(p.request)}</p>
+      <p class="small muted" style="margin:0 0 12px">${PS.impDot(p.imp)} Importance ${p.imp} of 10</p>
+      <button class="sec" id="mpEdit" style="width:100%">✎ Edit this prayer</button></article>
+    <div class="card rb">${PS.fullHTML(p, mpStory, {admin:true, mine:true, tools:'mine', noTitle:true, backText:'← All my prayers', count: count || (eid ? PS.fullCount(p, mpStory, eid) : 0)})}</div>`, 'bare');
+  backTo = mpList;
   const root = $('#pageBody');
-  root.querySelectorAll('[data-fb]').forEach(b => b.onclick = () => mpView(id));
-  root.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { mpStory = b.dataset.fo; mpFull(id, null); });
+  root.querySelectorAll('[data-fb]').forEach(b => b.onclick = mpList);
+  root.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { const y = window.scrollY; mpStory = b.dataset.fo; mpFull(id, null); window.scrollTo(0, y); });
   root.querySelectorAll('[data-fmore]').forEach(b => b.onclick = () => { const y = window.scrollY; mpFull(id, null, Number(b.dataset.fmore)); window.scrollTo(0, y); });
   root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => mpAdd(id));
   root.querySelectorAll('[data-uadd]').forEach(b => b.onclick = () => mpUpd(id, Number(b.dataset.uadd)));
   root.querySelectorAll('[data-eedit]').forEach(b => b.onclick = () => mpAdd(id, p.entries.find(e => e.id === Number(b.dataset.eedit))));
   root.querySelectorAll('[data-uedit]').forEach(b => b.onclick = () => { const f = PS.findUpdate(p, Number(b.dataset.uedit)); mpUpd(id, f.e.id, f.u); });
+  $('#mpEdit').onclick = () => mpEdit(id);
   PS.wireMore(root);
   if (eid) PS.goTo(eid);
 }

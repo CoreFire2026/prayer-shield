@@ -122,13 +122,13 @@ PS.entryBlock = (e, admin, rankButtons, clampLong, mine, tools) => {
 PS.PAGE = 20;
 PS.fullHTML = (p, order, opts = {}) => {
   const list = PS.sortBy(p.entries, order), n = Math.min(list.length, opts.count || PS.PAGE);
-  return `<p class="ptitle" style="font-size:22px">${esc(PS.title(p))}</p>
+  return `${opts.noTitle ? '' : `<p class="ptitle" style="font-size:22px">${esc(PS.title(p))}</p>`}
     ${PS.chips(order, 'data-fo')}
     <p class="small muted" style="margin:0">${plural(list.length, 'entry', 'entries')} (${PS.ORDNAME[order]})</p>
     ${opts.tools ? `<button class="pri" data-add="1" style="width:100%;margin:10px 0 0">+ Add an entry</button>` : ''}
     ${list.slice(0, n).map(e => `<section class="fl" id="ent-${e.id}">${PS.entryBlock(e, !!opts.admin, false, true, !!opts.mine, opts.tools)}</section>`).join('')}
     ${n < list.length ? `<button class="sec" data-fmore="${n + PS.PAGE}" style="width:100%;margin-top:16px">See more (${list.length - n} more)</button>` : ''}
-    <button class="sec" data-fb="1" style="width:100%;margin-top:16px">↑ Back</button>`;
+    <button class="sec" data-fb="1" style="width:100%;margin-top:16px">${opts.backText || '↑ Back'}</button>`;
 };
 // After showing the full list: open it at the entry that was tapped, lightly highlighted.
 PS.fullCount = (p, order, eid) => { const i = PS.sortBy(p.entries, order).findIndex(e => e.id === eid); return Math.max(PS.PAGE, Math.ceil((i + 1) / PS.PAGE) * PS.PAGE); };
