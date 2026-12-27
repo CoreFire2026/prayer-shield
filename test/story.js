@@ -20,6 +20,7 @@ const fmtD = PS.fmtD = (d, prec, long) => {
 };
 // Short date for lists: the year is added only when it is not this year.
 const fmtL = PS.fmtL = d => { d = new Date(d); return d.getFullYear() === THIS_YEAR ? fmtS(d) : d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); };
+PS.EASY_CREDIT = 'Scripture quotations are from the EasyEnglish Bible Copyright © MissionAssist 2018, 2024 – UK Charitable Incorporated Organisation 1162807. Used by permission. All rights reserved.';
 PS.short = (s, n=60) => s.length > n ? s.slice(0, n-1).trim() + '…' : s;
 PS.title = p => p.title || PS.short(p.request || '', 60);
 PS.badgeS = s => s && PS.STATUS[s] ? `<span class="badge b-${s}">${PS.STATUS[s]}</span>` : '';
@@ -64,7 +65,7 @@ PS.sortBy = (list, order) => {
 PS.chips = (cur, attr) => `<div class="chips" role="group" aria-label="Order">${[['old','Oldest'],['new','Newest'],['imp','Most important']].map(([k,t]) => `<button class="chip" ${attr}="${k}" aria-pressed="${cur===k}">${t}</button>`).join('')}</div>`;
 
 // The three parts of a prayer. "extra" goes right under part 3 (its label and details).
-PS.prayerBody = (p, extra) => `${p.thanks ? `<p>${esc(p.thanks)}</p>` : ''}${p.protection ? `<p>${esc(p.protection)}</p>` : ''}<p class="req3">${esc(p.request)}</p>${extra || ''}<p>In Jesus’ name, Amen.</p>${p.verse ? `<p class="verse">${esc(p.verse)}</p>` : ''}`;
+PS.prayerBody = (p, extra) => `${p.thanks ? `<p>${esc(p.thanks)}</p>` : ''}${p.protection ? `<p>${esc(p.protection)}</p>` : ''}<p class="req3">${esc(p.request)}</p>${extra || ''}<p>In Jesus’ name, Amen.</p>${p.verse ? `<p class="verse">${esc(p.verse)}</p>${/EasyEnglish/.test(p.verse) ? `<p class="small muted">${esc(PS.EASY_CREDIT)}</p>` : ''}` : ''}`;
 // The label and details of the entry that holds part 3.
 PS.reqExtra = p => {
   const e = (p.entries || []).find(x => x.id === p.req_entry_id);
@@ -84,13 +85,15 @@ PS.storyHTML = (p, order, admin) => {
   return `<div class="storyhd"><h3>The story of this prayer</h3><span class="muted small">${plural(list.length, 'entry', 'entries')}</span></div>
     ${PS.chips(order, 'data-o')}
     ${admin ? `<button class="pri" data-add="1" style="width:100%;margin:6px 0 4px">+ Add an entry</button>` : ''}
-    <ul class="ents">${list.slice(0, 5).map(e => `<li><button data-e="${e.id}">${impDot(e.imp)}<span class="et"><span class="l1">${esc(fmtD(e.date, e.prec))} · ${PS.KIND[e.kind]}${e.updates.length ? ` · ${plural(e.updates.length, 'update', 'updates')}` : ''}${admin && !e.share ? ' · 🔒' : ''}</span><span class="l2">${e.status && e.status !== 'same' ? `<span class="dot d-${e.status}" title="${PS.STATUS[e.status]}"></span>` : ''}${esc(e.what)}</span></span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">No entries yet.</li>'}</ul>
+    <ul class="ents">${list.slice(0, 5).map(e => `<li><button data-e="${e.id}">${impDot(e.imp)}<span class="et"><span class="l1">${esc(fmtD(e.date, e.prec))} · ${PS.KIND[e.kind]}${e.updates.length ? ` · ${plural(e.updates.length, 'update', 'updates')}` : ''}${admin && !e.share ? ' · 🔒' : ''}</span><span class="l2">${e.status && e.status !== 'same' ? `<span class="dot d-${e.status}" title="${PS.STATUS[e.status]}"></span>` : ''}${esc(e.what.split('\n')[0])}</span></span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">No entries yet.</li>'}</ul>
     ${list.length > 5 ? `<button class="sec" data-all="1" style="width:100%;margin-top:8px">See all ${list.length} entries</button>` : ''}`;
 };
 
 // The updates inside one entry. Long lists show the two most recent first, with a button for the earlier ones.
+const SPAN = {day:2, month:33, year:368};
+const lookingBack = u => (u.made - u.chosen) / 86400000 > SPAN[u.prec || 'day'];
 const updHTML = (u, tools) => { const long = u.what.length > 450;
-  return `<div class="up"><div class="upd">${u.chosen ? `📅 ${esc(fmtD(u.chosen, u.prec))} <span class="muted">· looking back, added ${esc(fmtL(u.made))}</span>` : esc(fmtD(u.made, 'day'))}</div>
+  return `<div class="up"><div class="upd">${u.chosen ? `📅 ${esc(fmtD(u.chosen, u.prec))}${lookingBack(u) ? ` <span class="muted">· looking back, added ${esc(fmtL(u.made))}</span>` : ''}` : esc(fmtD(u.made, 'day'))}</div>
     <p class="${long ? 'clampL' : ''}">${esc(u.what).replace(/\n/g,'<br>')}</p>${long ? `<button class="linkb" data-more="1">Read more ↓</button>` : ''}
     ${tools ? `<button class="linkb" data-uedit="${u.id}">✎ Edit this update</button>` : ''}</div>`; };
 // Updates inside an entry are listed newest first (by their date), so the latest news is on top.
@@ -103,6 +106,8 @@ PS.updatesHTML = (e, tools) => {
     <button class="sec upbtn hide" data-upsless="1">Show fewer updates ↑</button>` : ''}</div>`;
 };
 
+// An entry's first line, when followed by a blank line and short, is its title (shown in bold).
+const entryText = w => { const m = w.match(/^([^\n]{1,90})\n\n([\s\S]*)$/); return m ? `<strong>${esc(m[1])}</strong><br><br>${esc(m[2]).replace(/\n/g,'<br>')}` : esc(w).replace(/\n/g,'<br>'); };
 // One entry, as it looks in the full list. tools: 'admin' or 'mine' adds the buttons to add an update and edit.
 PS.entryBlock = (e, admin, rankButtons, clampLong, mine, tools) => {
   const hist = e.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${e.rankLog.map(r => `${impN(r.imp)} on ${esc(fmtS(r.date))}`).join(', ')}, now ${impN(e.imp)}.</p>` : '';
@@ -110,7 +115,7 @@ PS.entryBlock = (e, admin, rankButtons, clampLong, mine, tools) => {
   const long = clampLong && e.what.length > 450;
   return `<div class="entry">
       <div class="ehd">${impDot(e.imp)}<div><div class="edate">${esc(fmtD(e.date, e.prec, true))}</div><div class="small">${PS.KIND[e.kind]} ${e.status && e.status !== 'same' ? PS.badgeS(e.status) : ''}</div></div></div>
-      <p class="etext${long ? ' clampL' : ''}">${esc(e.what).replace(/\n/g,'<br>')}</p>${long ? `<button class="linkb" data-more="1">Read more ↓</button>` : ''}
+      <p class="etext${long ? ' clampL' : ''}">${entryText(e.what)}</p>${long ? `<button class="linkb" data-more="1">Read more ↓</button>` : ''}
       ${details.length ? `<dl class="dets">${details.map(d => `<dt>${d[0]}</dt><dd>${esc(d[1])}</dd>`).join('')}</dl>` : ''}
       ${PS.updatesHTML(e, !!tools)}
       ${admin && !mine ? `<p class="small muted">${e.share ? 'Prayer Partners can see this entry.' : '🔒 Only you can see this entry.'}</p>` : ''}
