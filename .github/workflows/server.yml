@@ -55,5 +55,5 @@ jobs:
           done
           if [ "$ran" = 1 ]; then
             git config user.name "github-actions"; git config user.email "actions@github.com"
-            git add server/sql/results && git commit -m "Database results" && git push
+            git add server/sql/results && git commit -m "Database results" && (git push || (git pull --rebase && git push))
           fi
