@@ -94,7 +94,7 @@ const updHTML = (u, tools) => { const long = u.what.length > 450;
 PS.updatesHTML = (e, tools) => {
   const u = e.updates.slice().reverse(); if (!u.length) return '';
   const first = u.slice(0, 2), rest = u.slice(2);
-  return `<div class="ups"><div class="upsh">${plural(u.length, 'update', 'updates')} (newest first)</div>
+  return `<div class="ups"><div class="upsh">${plural(u.length, 'update', 'updates')}</div>
     ${first.map(x => updHTML(x, tools)).join('')}
     ${rest.length ? `<button class="sec upbtn" data-ups="${rest.length}">Show ${plural(rest.length, 'earlier update', 'earlier updates')} ↓</button><div class="hide">${rest.map(x => updHTML(x, tools)).join('')}</div>
     <button class="sec upbtn hide" data-upsless="1">Show fewer updates ↑</button>` : ''}</div>`;
