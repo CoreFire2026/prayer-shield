@@ -90,13 +90,14 @@ const updHTML = (u, tools) => { const long = u.what.length > 450;
   return `<div class="up"><div class="upd">${u.chosen ? `📅 ${esc(fmtD(u.chosen, u.prec))} <span class="muted">· looking back, added ${esc(fmtL(u.made))}</span>` : esc(fmtD(u.made, 'day'))}</div>
     <p class="${long ? 'clampL' : ''}">${esc(u.what).replace(/\n/g,'<br>')}</p>${long ? `<button class="linkb" data-more="1">Read more ↓</button>` : ''}
     ${tools ? `<button class="linkb" data-uedit="${u.id}">✎ Edit this update</button>` : ''}</div>`; };
+// Updates inside an entry are listed newest first (by their date), so the latest news is on top.
 PS.updatesHTML = (e, tools) => {
-  const u = e.updates; if (!u.length) return '';
-  const early = u.slice(0, Math.max(0, u.length - 2)), late = u.slice(-2);
-  return `<div class="ups"><div class="upsh">${plural(u.length, 'update', 'updates')}</div>
-    ${early.length ? `<button class="sec upbtn" data-ups="${early.length}">Show ${plural(early.length, 'earlier update', 'earlier updates')} ↑</button><div class="hide">${early.map(x => updHTML(x, tools)).join('')}</div>` : ''}
-    ${late.map(x => updHTML(x, tools)).join('')}
-    ${early.length ? `<button class="sec upbtn hide" data-upsless="1">Show fewer updates ↑</button>` : ''}</div>`;
+  const u = e.updates.slice().reverse(); if (!u.length) return '';
+  const first = u.slice(0, 2), rest = u.slice(2);
+  return `<div class="ups"><div class="upsh">${plural(u.length, 'update', 'updates')} (newest first)</div>
+    ${first.map(x => updHTML(x, tools)).join('')}
+    ${rest.length ? `<button class="sec upbtn" data-ups="${rest.length}">Show ${plural(rest.length, 'earlier update', 'earlier updates')} ↓</button><div class="hide">${rest.map(x => updHTML(x, tools)).join('')}</div>
+    <button class="sec upbtn hide" data-upsless="1">Show fewer updates ↑</button>` : ''}</div>`;
 };
 
 // One entry, as it looks in the full list. tools: 'admin' or 'mine' adds the buttons to add an update and edit.
@@ -149,7 +150,7 @@ PS.wireMore = root => {
     const box = b.closest('.ups'), more = b.nextElementSibling, less = box.querySelector('[data-upsless]'), n = Number(b.dataset.ups);
     const set = open => {
       more.classList.toggle('hide', !open); less.classList.toggle('hide', !open);
-      b.textContent = open ? 'Show fewer updates ↓' : `Show ${n} earlier update${n === 1 ? '' : 's'} ↑`;
+      b.textContent = open ? 'Show fewer updates ↑' : `Show ${n} earlier update${n === 1 ? '' : 's'} ↓`;
     };
     b.onclick = () => set(more.classList.contains('hide'));
     less.onclick = () => { set(false); keepInView(box); };
