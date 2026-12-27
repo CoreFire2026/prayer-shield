@@ -376,10 +376,10 @@ const A = {
       <div class="rankbox"><strong>Top 5 spot: ${r.prayer.top_spot ? r.prayer.top_spot : 'none'}</strong>
         <p class="small muted" style="margin:2px 0 8px">Your Top 5 are listed first when Prayer Partners open the app. If you pick a spot that is taken, the prayer there leaves the Top 5.</p>
         <div class="rk" style="grid-template-columns:repeat(6,1fr)">${[['0','None'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5']].map(([v,t]) => `<button data-top="${v}" aria-pressed="${Number(v) === (r.prayer.top_spot || 0)}"${v === '0' ? ' style="font-size:15px"' : ''}>${t}</button>`).join('')}</div></div>
-      <div class="rankbox"><strong>Importance of this prayer request: ${p.imp} of 10</strong>
+      <div class="rankbox"><strong>Importance of this prayer request: ${PS.impN(p.imp)}${p.imp > 1 ? ' of 10' : ''}</strong>
         <p class="small muted" style="margin:2px 0 8px">Changes are saved with the date.</p>
-        <div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-pr="${n}" aria-pressed="${n === p.imp}">${n}</button>`).join('')}</div>
-        ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(x => `${x.imp} on ${esc(PS.fmtS(x.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}
+        <div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-pr="${n}" aria-pressed="${n === p.imp}">${PS.impN(n)}</button>`).join('')}</div>
+        ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(x => `${PS.impN(x.imp)} on ${esc(PS.fmtS(x.date))}`).join(', ')}, now ${PS.impN(p.imp)}.</p>` : ''}
 </div>
       <details style="margin:10px 0"><summary>▸ Read the full prayer</summary><div class="prayer" style="border:0">${PS.prayerBody(p)}</div></details>
       <button class="sec" id="rqEdit" style="width:100%;margin-bottom:10px">✎ Edit this prayer request</button>
@@ -446,9 +446,9 @@ const A = {
   async addEntry(e){   // with an entry: edit it (and its importance, or move it); without: add a new one
     const p = cur;
     const others = e ? (await api('admin_prayers')).prayers.filter(x => x.id !== p.id) : [];
-    page((e ? `<div class="rankbox" style="margin-bottom:14px"><strong>Importance: ${e.imp} of 10</strong>
+    page((e ? `<div class="rankbox" style="margin-bottom:14px"><strong>${PS.impLabel(e.imp)}</strong>
         <p class="small muted" style="margin:2px 0 8px">Tap a number to change it. Changes are saved with the date.</p>${PS.rankRow(e.imp, 'data-er')}
-        ${e.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${e.rankLog.map(r => `${r.imp} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${e.imp}.</p>` : ''}</div>` : '')
+        ${e.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${e.rankLog.map(r => `${PS.impN(r.imp)} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${PS.impN(e.imp)}.</p>` : ''}</div>` : '')
       + PS.entryForm(PS.title(p), e, true)
       + (e && others.length ? `<div class="rankbox" style="margin-top:22px"><strong>Move this entry</strong>
         <p class="small muted" style="margin:2px 0 8px">Moves it, with its updates, into the story of another prayer request.</p>

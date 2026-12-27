@@ -23,7 +23,10 @@ const fmtL = PS.fmtL = d => { d = new Date(d); return d.getFullYear() === THIS_Y
 PS.short = (s, n=60) => s.length > n ? s.slice(0, n-1).trim() + '…' : s;
 PS.title = p => p.title || PS.short(p.request || '', 60);
 PS.badgeS = s => s && PS.STATUS[s] ? `<span class="badge b-${s}">${PS.STATUS[s]}</span>` : '';
-const impDot = PS.impDot = n => `<span class="imp i${n}" aria-label="Importance ${n} of 10">${n}</span>`;
+// Importance 1 shows as a dash: no score needed (it still sorts last, by date).
+const impN = PS.impN = n => n <= 1 ? '–' : String(n);
+PS.impLabel = n => n <= 1 ? 'Importance: –' : `Importance: ${n} of 10`;
+const impDot = PS.impDot = n => `<span class="imp i${n}" aria-label="${n <= 1 ? 'No importance score' : `Importance ${n} of 10`}">${impN(n)}</span>`;
 const day = s => new Date(String(s).slice(0,10) + 'T12:00:00');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -102,7 +105,7 @@ PS.updatesHTML = (e, tools) => {
 
 // One entry, as it looks in the full list. tools: 'admin' or 'mine' adds the buttons to add an update and edit.
 PS.entryBlock = (e, admin, rankButtons, clampLong, mine, tools) => {
-  const hist = e.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${e.rankLog.map(r => `${r.imp} on ${esc(fmtS(r.date))}`).join(', ')}, now ${e.imp}.</p>` : '';
+  const hist = e.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${e.rankLog.map(r => `${impN(r.imp)} on ${esc(fmtS(r.date))}`).join(', ')}, now ${impN(e.imp)}.</p>` : '';
   const details = [['Who', e.who], ['Where', e.where], ['CoreFire value', e.value]].filter(d => d[1]);
   const long = clampLong && e.what.length > 450;
   return `<div class="entry">
@@ -114,7 +117,7 @@ PS.entryBlock = (e, admin, rankButtons, clampLong, mine, tools) => {
       ${admin && !mine && e.prayed_before != null ? `<p class="small muted">🙏 ${e.prayed_before} prayer${e.prayed_before === 1 ? '' : 's'} prayed since the entry before this one. Only you see this.</p>` : ''}
       ${tools ? `<div class="row" style="margin-top:6px"><button class="pri" data-uadd="${e.id}">+ Add an update</button><button class="sec" data-eedit="${e.id}">✎ ${tools === 'admin' ? 'Edit or move' : 'Edit'}</button></div>` : ''}
     </div>
-    ${!admin || !rankButtons ? '' : `<div class="rankbox"><strong>Importance: ${e.imp} of 10</strong>
+    ${!admin || !rankButtons ? '' : `<div class="rankbox"><strong>${PS.impLabel(e.imp)}</strong>
       <p class="small muted" style="margin:2px 0 8px">Tap a number to change it. Changes are saved with the date.</p><div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-r="${n}" aria-pressed="${n === e.imp}">${n}</button>`).join('')}</div>
       ${hist}</div>`}`;
 };
@@ -135,7 +138,7 @@ PS.fullHTML = (p, order, opts = {}) => {
 PS.fullCount = (p, order, eid) => { const i = PS.sortBy(p.entries, order).findIndex(e => e.id === eid); return Math.max(PS.PAGE, Math.ceil((i + 1) / PS.PAGE) * PS.PAGE); };
 PS.goTo = eid => { const el = eid && document.getElementById('ent-' + eid); if (!el) return; el.scrollIntoView({block:'start'}); window.scrollBy(0, -8); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2600); };
 
-PS.rankRow = (cur, attr) => `<div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" ${attr}="${n}" aria-pressed="${n === cur}">${n}</button>`).join('')}</div>`;
+PS.rankRow = (cur, attr) => `<div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" ${attr}="${n}" aria-pressed="${n === cur}">${impN(n)}</button>`).join('')}</div>`;
 // "Read more" opens a long text, and "Show less" closes it again. "Show earlier updates" opens the full list of updates,
 // and "Show fewer updates" (at the top and at the bottom) goes back to the two most recent. After closing, the page stays
 // where the reader was, so they can keep scrolling through the entries.
@@ -187,7 +190,7 @@ PS.entryForm = (title, e, admin) => `<h2>${e ? 'Edit this entry' : 'Add an entry
   ${PS.dateField('fd', e ? e.date : null, e ? e.prec : 'day')}
   <p class="small muted" style="margin:4px 0 0">For something long ago, you can pick just a month and year, or just a year.</p>
   <label for="fWhat">What happened?</label><textarea id="fWhat" placeholder="Example: We met with the school board today.">${e ? esc(e.what) : ''}</textarea>
-  ${e ? '' : `<label>How important is this moment? (1 to 10)</label>${PS.rankRow(5, 'data-fr')}<p class="small muted" style="margin:4px 0 0">You can change this later, as its importance becomes clearer.</p>`}
+  ${e ? '' : `<label>How important is this moment?</label>${PS.rankRow(1, 'data-fr')}<p class="small muted" style="margin:4px 0 0">You can change this later, as its importance becomes clearer.</p>`}
   <label for="fSt">Label for this entry</label><select id="fSt">${PS.LABEL_OPTS}</select>
   <label for="fKind">Kind of moment</label><select id="fKind"><option value="hard">🛡️ A hard moment</option><option value="good">🔥 Good news</option><option value="note" selected>📌 Update</option></select>
   <label for="fWho">Who? (optional, up to 3 names, separated by commas)</label><input id="fWho" value="${e ? esc(e.who || '') : ''}">
@@ -198,7 +201,7 @@ PS.entryForm = (title, e, admin) => `<h2>${e ? 'Edit this entry' : 'Add an entry
 // Wire it up: returns a function that reads the form.
 PS.wireEntryForm = e => {
   PS.wireDate('fd');
-  let imp = 5;
+  let imp = 1;
   document.querySelectorAll('[data-fr]').forEach(b => b.onclick = () => { imp = Number(b.dataset.fr); document.querySelectorAll('[data-fr]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   if (e){ document.getElementById('fSt').value = e.status && e.status !== '' ? e.status : 'same'; document.getElementById('fKind').value = e.kind;
     if (document.getElementById('fShare')){ document.getElementById('fShare').value = e.share ? '1' : '0'; document.getElementById('fVal').value = e.value || ''; } }

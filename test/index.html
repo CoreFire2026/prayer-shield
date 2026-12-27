@@ -267,7 +267,7 @@ function mpNew(){
   showPage(`<h2>New prayer</h2>
     <label for="mpTitle">A short title</label><input id="mpTitle" placeholder="Example: My friend Dana’s job search">
     <label for="mpText">Your prayer request</label><textarea id="mpText" placeholder="Example: Peace for my friend who just lost her job."></textarea>
-    <label>How important is it to you? (1 to 10)</label>${PS.rankRow(5, 'data-nr')}
+    <label>How important is it to you?</label>${PS.rankRow(1, 'data-nr')}
     <p class="small muted" style="margin:4px 0 0">You can change this any time.</p>
     <div class="rankbox" style="margin-top:16px"><strong>When did this prayer begin? (optional)</strong>
       <p class="small muted" style="margin:2px 0 0">Take a moment to look back. Write what you remember about how it started. It becomes the first page of this prayer’s story.</p>
@@ -276,7 +276,7 @@ function mpNew(){
     <div class="row" style="margin-top:16px"><button class="pri" id="mpSave">Save prayer</button><button class="sec" id="mpCancel">Cancel</button></div><div id="mpErr"></div>`, true);
   backTo = mpList;
   PS.wireDate('mb');
-  let imp = 5;
+  let imp = 1;
   $('#pageBody').querySelectorAll('[data-nr]').forEach(b => b.onclick = () => { imp = Number(b.dataset.nr); $('#pageBody').querySelectorAll('[data-nr]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#mpCancel').onclick = mpList;
   $('#mpSave').onclick = async () => {
@@ -291,9 +291,9 @@ function mpView(id){ mpFull(id, null); }
 function mpEdit(id){
   const p = mpFind(id);
   showPage(`<h2>Edit this prayer</h2>
-    <div class="rankbox"><strong>Importance: ${p.imp} of 10</strong>
+    <div class="rankbox"><strong>${PS.impLabel(p.imp)}</strong>
       <p class="small muted" style="margin:2px 0 8px">Tap a number to change it. Changes are saved with the date.</p>${PS.rankRow(p.imp, 'data-pr')}
-      ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${r.imp} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}</div>
+      ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${PS.impN(r.imp)} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${PS.impN(p.imp)}.</p>` : ''}</div>
     <label for="meTitle">Title</label><input id="meTitle" value="${esc(PS.title(p))}">
     <label for="meText">Your prayer request</label><textarea id="meText">${esc(p.request)}</textarea>
     <div class="row" style="margin-top:16px"><button class="pri" id="meSave">Save changes</button><button class="sec" id="meCancel">Cancel</button></div><div id="meErr"></div>
@@ -317,7 +317,7 @@ function mpFull(id, eid, count){
   showPage(`<article class="card prayer rb"><p class="ptitle">${esc(PS.title(p))}</p>
       <div class="when">${esc(PS.fmt(p.date))} · My prayer</div>
       <p class="req3">${esc(p.request)}</p>
-      <p class="small muted" style="margin:0 0 12px">${PS.impDot(p.imp)} Importance ${p.imp} of 10</p>
+      <p class="small muted" style="margin:0 0 12px">${PS.impDot(p.imp)} ${PS.impLabel(p.imp)}</p>
       <button class="sec" id="mpEdit" style="width:100%">✎ Edit this prayer</button></article>
     <div class="card rb">${PS.fullHTML(p, mpStory, {admin:true, mine:true, tools:'mine', noTitle:true, backText:'← All my prayers', count: count || (eid ? PS.fullCount(p, mpStory, eid) : 0)})}</div>`, 'bare');
   backTo = mpList;
@@ -336,7 +336,7 @@ function mpFull(id, eid, count){
 function mpAdd(id, e){   // with an entry: edit it; without: add a new one
   const p = mpFind(id);
   const others = myPs.filter(x => x.id !== id);
-  showPage((e ? `<div class="rankbox" style="margin-bottom:14px"><strong>Importance: ${e.imp} of 10</strong>${PS.rankRow(e.imp, 'data-er')}</div>` : '') + PS.entryForm(PS.title(p), e, false)
+  showPage((e ? `<div class="rankbox" style="margin-bottom:14px"><strong>${PS.impLabel(e.imp)}</strong>${PS.rankRow(e.imp, 'data-er')}</div>` : '') + PS.entryForm(PS.title(p), e, false)
     + (e && others.length ? `<div class="rankbox" style="margin-top:22px"><strong>Move this entry</strong>
         <p class="small muted" style="margin:2px 0 8px">Moves it, with its updates, into the story of another of your prayers.</p>
         <select id="mvTo">${others.map(x => `<option value="${x.id}">${esc(PS.title(x))}</option>`).join('')}</select>
