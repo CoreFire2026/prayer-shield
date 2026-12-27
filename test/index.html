@@ -117,6 +117,9 @@ let key = store.get('ps_key');
 let data = null, current = null;
 let storyOrder = 'imp', listOrder = 'top';   // each box keeps its own choice; the progress box starts with Coach Ty's Top 5
 let backTo = null;                           // where the top Back button goes
+// When the questions were opened from the button in a prayer entry, Back returns to that entry.
+let bqReturn = null;
+const bqBackLabel = () => { $('#backBtn').textContent = bqReturn ? '← Back to the prayer' : '← Back'; };
 
 // ---------- counting a prayer: only when a real person has it on screen
 function recordOpen(p){
@@ -140,6 +143,7 @@ function openPrayer(id, toStory){
 }
 
 function renderMember(){
+  bqReturn = null; bqBackLabel();
   $('#memberMain').classList.remove('hide'); $('#memberPage').classList.add('hide');
   const ps = data.prayers;
   if (!ps.length){
@@ -185,6 +189,7 @@ function fullList(eid, count){
   root.querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
   root.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { storyOrder = b.dataset.fo; fullList(null); });
   root.querySelectorAll('[data-fmore]').forEach(b => b.onclick = () => { const y = window.scrollY; fullList(null, Number(b.dataset.fmore)); window.scrollTo(0, y); });
+  root.querySelectorAll('[data-gobq]').forEach(b => b.onclick = () => { const e = Number(b.dataset.gobq); bqReturn = () => fullList(e); bqList(); });
   PS.wireMore(root);
   if (eid) PS.goTo(eid);
 }
@@ -206,7 +211,7 @@ const myStatus = qi => (myThread(qi)?.status) || (BQ_EXAMPLES[qi]?.status) || 'r
 async function bqList(){
   showPage('<p class="muted">Loading…</p>', false);
   try { await bqLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
-  backTo = null;
+  backTo = bqReturn ? () => { const f = bqReturn; bqReturn = null; bqBackLabel(); f(); } : null; bqBackLabel();
   $('#pageBody').innerHTML = `<h2>The 12 Bible Questions</h2>
     <p>Thank you for testing these questions. Tap a question to give an answer, or to leave a comment or suggestion. Your feedback is appreciated.</p>
     <ol class="bql">${BQ.map((q, i) => `<li><button data-q="${i}"><span class="bqn">${i+1}</span><span class="bqt">${esc(q)}<br>${bqPill(myStatus(i))}</span></button></li>`).join('')}</ol>`;
@@ -226,7 +231,7 @@ async function bqView(qi, msg){
     <div id="bqMsg">${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}</div>
     ${mine && mine.posts.some(p => p.verse_text) ? `<p class="small muted" style="margin-top:16px">${esc(BQX.EASY_CREDIT)}</p>` : ''}
     <div class="navrow">${qi > 0 ? `<button class="sec" data-gq="${qi-1}">← Previous</button>` : ''}${qi < 11 ? `<button class="sec" data-gq="${qi+1}">Next →</button>` : ''}<button class="sec" id="bqAll">All questions</button></div>`, false);
-  backTo = bqList;
+  backTo = bqList; bqBackLabel();
   const send = async kind => {
     const text = $('#bqText').value.trim();
     if (!text){ $('#bqMsg').innerHTML = '<p class="err">Please type something first.</p>'; return; }

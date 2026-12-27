@@ -107,7 +107,8 @@ PS.updatesHTML = (e, tools) => {
 };
 
 // An entry's first line, when followed by a blank line and short, is its title (shown in bold).
-const entryText = w => { const m = w.match(/^([^\n]{1,90})\n\n([\s\S]*)$/); return m ? `<strong>${esc(m[1])}</strong><br><br>${esc(m[2]).replace(/\n/g,'<br>')}` : esc(w).replace(/\n/g,'<br>'); };
+const BQ_MARK = /\n*\[\[Bible Questions\]\]\n*/;
+const entryText = w => { w = w.replace(BQ_MARK, '\n').trim(); const m = w.match(/^([^\n]{1,90})\n\n([\s\S]*)$/); return m ? `<strong>${esc(m[1])}</strong><br><br>${esc(m[2]).replace(/\n/g,'<br>')}` : esc(w).replace(/\n/g,'<br>'); };
 // One entry, as it looks in the full list. tools: 'admin' or 'mine' adds the buttons to add an update and edit.
 PS.entryBlock = (e, admin, rankButtons, clampLong, mine, tools) => {
   const hist = e.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${e.rankLog.map(r => `${impN(r.imp)} on ${esc(fmtS(r.date))}`).join(', ')}, now ${impN(e.imp)}.</p>` : '';
@@ -116,6 +117,8 @@ PS.entryBlock = (e, admin, rankButtons, clampLong, mine, tools) => {
   return `<div class="entry">
       <div class="ehd">${impDot(e.imp)}<div><div class="edate">${esc(fmtD(e.date, e.prec, true))}</div><div class="small">${PS.KIND[e.kind]} ${e.status && e.status !== 'same' ? PS.badgeS(e.status) : ''}</div></div></div>
       <p class="etext${long ? ' clampL' : ''}">${entryText(e.what)}</p>${long ? `<button class="linkb" data-more="1">Read more ↓</button>` : ''}
+      ${BQ_MARK.test(e.what) ? (admin ? `<p class="small muted">Readers see a button here: “See the 12 Bible Questions →”</p>` : `<button class="pri" data-gobq="${e.id}" style="width:100%;margin:6px 0 10px">See the 12 Bible Questions →</button>`) : ''}
+      ${/EasyEnglish Bible/.test(e.what) ? `<p class="small muted" style="margin:0 0 8px">${esc(PS.EASY_CREDIT)}</p>` : ''}
       ${details.length ? `<dl class="dets">${details.map(d => `<dt>${d[0]}</dt><dd>${esc(d[1])}</dd>`).join('')}</dl>` : ''}
       ${PS.updatesHTML(e, !!tools)}
       ${admin && !mine ? `<p class="small muted">${e.share ? 'Prayer Partners can see this entry.' : '🔒 Only you can see this entry.'}</p>` : ''}
