@@ -62,9 +62,8 @@
         <p>For decades, thousands of young people have answered these questions with pen and paper. Now you can test them digitally. Answer a question, or leave a suggestion. Your feedback is appreciated.</p>
         <button class="pri" id="bqOpen" style="width:100%">Open the 12 Questions</button></div>
       <div class="grid2" style="margin-bottom:40px">
-        <button class="pri" id="mpBtn">🙏 My Prayers: try it yourself</button>
-        <button class="sec" data-page="why">Why We Pray</button>
         <button class="sec" data-page="plan">Read the Latest Plan</button>
+        <button class="pri" id="mpBtn">🙏 My Prayers: try it yourself</button>
         <button class="sec" data-page="bible">Bible Questions and Crew Challenges</button>
         <button class="sec" data-page="settings">My Settings</button>
         <button class="sec" data-page="home" id="homeBtn">📲 Add to my home screen</button>
@@ -393,13 +392,6 @@ const SHARE_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path
 const PLUS_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const teamSelect = (grp, sel) => '<option value="">None</option>' + data.teams.filter(t => t.grp === grp).map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
 const PAGES = {
-  why: () => `<h2>Why We Pray</h2>
-    <p>I believe in the power of prayer. I have seen it work, again and again, through more than four decades of building CoreFire. And I believe it is the most important thing anyone can do for this project.</p>
-    <p>CoreFire is more than a building, a school, or a show. As young people take part in Crew Challenges, many will have the chance to work through a series of Biblical discussion questions. The first twelve questions walk through what the Bible says about being saved and going to heaven. The number of young people who could answer those questions, in cities across the country and in countries around the world, could become very large.</p>
-    <p>That is exactly why we pray. The Bible tells us that the real battle is not against people: “For we wrestle not against flesh and blood, but against principalities, against powers, against the rulers of the darkness of this world, against spiritual wickedness in high places” (Ephesians 6:12, KJV). The dark side does not want young people to hear the good news. It will not want CoreFire to succeed, and we should expect resistance.</p>
-    <p>But prayer is stronger than any resistance we will face. “The effectual fervent prayer of a righteous man availeth much” (James 5:16, KJV). When you open each prayer, you are standing with us. You are part of the wall of protection around this work and around the young people it will reach.</p>
-    <p>We will share every answered prayer and every step of progress right here, so you can see God at work through your prayers. Thank you for standing with us.</p>
-    <p><strong>Coach Ty</strong></p>`,
   bible: () => `<h2>Bible Questions and Crew Challenges</h2>
     <p>Crew Challenges are friendly competitions where teams of young people, called crews, work toward goals together. A sponsor provides the prize. A business, a church, a family, or an individual can fund a Crew Challenge, and the sponsor chooses what the young people will work on from an approved list, such as reading time, homework, Engineering League assignments, and discussion questions.</p>
     <p>One of those choices is a series of online discussions based on twelve Biblical questions. For example, a church that supports missionaries in a developing country can sponsor a Crew Challenge there. Local leaders guide the crews, and each young person’s answers stay private, seen only by the leaders who work with them. Back home, the church sees the totals: how many young people took part, and how many of the twelve questions they learned to answer.</p>
