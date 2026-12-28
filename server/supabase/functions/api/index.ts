@@ -307,7 +307,7 @@ async function coverage(prayerId: number, round?: number) {
 async function teamRows(prayerId: number) {
   return await sql`select t.id, t.grp, t.name, t.slug, count(m.id)::int as size, count(o.member_id)::int as prayed
     from teams t
-    left join members m on m.left_at is null and (m.loc_team = t.id or m.ent_team = t.id or m.part_team = t.id)
+    left join members m on m.left_at is null and (m.loc_team = t.id or m.ent_team = t.id or m.part_team = t.id or m.voc_team = t.id)
     left join opens o on o.member_id = m.id and o.prayer_id = ${prayerId} and o.round = ${curRound(prayerId)}
     group by t.id order by t.grp, (t.slug = 'other'), lower(t.name)`;
 }
@@ -351,20 +351,20 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const name = clean(b.name, 80), email = clean(b.email, 120).toLowerCase();
     if (name.length < 2) throw new Oops("Please type your first and last name.");
     if (!emailOk(email)) throw new Oops("Please check your email address.");
-    const loc = await teamOk(b.loc, "loc"), ent = await teamOk(b.ent, "ent"), part = await teamOk(b.part, "part");
+    const loc = await teamOk(b.loc, "loc"), ent = await teamOk(b.ent, "ent"), part = await teamOk(b.part, "part"), voc = await teamOk(b.voc, "voc");
     const [old] = await sql`select * from members where email = ${email}`;
     if (old) {
-      if (old.left_at) await sql`update members set left_at = null, name = ${name}, loc_team = ${loc}, ent_team = ${ent}, part_team = ${part} where id = ${old.id}`;
+      if (old.left_at) await sql`update members set left_at = null, name = ${name}, loc_team = ${loc}, ent_team = ${ent}, part_team = ${part}, voc_team = ${voc} where id = ${old.id}`;
       await emailLink({ key: old.key, name, email }, false);
       return { existing: true, rejoined: !!old.left_at };
     }
-    const [m] = await sql`insert into members (name, email, loc_team, ent_team, part_team, joined_via)
-      values (${name}, ${email}, ${loc}, ${ent}, ${part}, ${clean(b.via, 80) || "join page"}) returning key, name, email`;
+    const [m] = await sql`insert into members (name, email, loc_team, ent_team, part_team, voc_team, joined_via)
+      values (${name}, ${email}, ${loc}, ${ent}, ${part}, ${voc}, ${clean(b.via, 80) || "join page"}) returning key, name, email`;
     await emailLink(m as { key: string; name: string; email: string }, true);
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-28 once a week" }; },
+  async ping() { return { ok: true, version: "2026-12-28 vocations" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -385,7 +385,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
       from prayers p where p.sent_at is not null order by coalesce(p.last_sent_at, p.sent_at) desc, p.id desc`;
     const last10 = prayers.slice(0, 10);
     return {
-      name: m.name, loc: m.loc_team, ent: m.ent_team, part: m.part_team,
+      name: m.name, loc: m.loc_team, ent: m.ent_team, part: m.part_team, voc: m.voc_team,
       teams: await teamsAll(), prayers,
       faith: { mine: last10.filter((p) => p.opened).length, of: last10.length },
       planUrl: env("PLAN_URL"),
@@ -421,8 +421,8 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     }
     let welcome = false;
     if (!m) {
-      [m] = await sql`insert into members (name, email, phone, loc_team, ent_team, part_team, joined_via)
-        values (${ps.name}, ${ps.email}, ${ps.phone}, ${ps.loc_team}, ${ps.ent_team}, ${ps.part_team}, ${ps.via === "text" ? "texted a prayer" : "invited with a prayer"}) returning *`;
+      [m] = await sql`insert into members (name, email, phone, loc_team, ent_team, part_team, voc_team, joined_via)
+        values (${ps.name}, ${ps.email}, ${ps.phone}, ${ps.loc_team}, ${ps.ent_team}, ${ps.part_team}, ${ps.voc_team}, ${ps.via === "text" ? "texted a prayer" : "invited with a prayer"}) returning *`;
       if (ps.email) await sql`delete from no_email where email = ${ps.email}`;
       welcome = true;
     }
@@ -434,7 +434,8 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async settings(b) {
     const m = await memberByKey(b.key);
     const loc = await teamOk(b.loc, "loc"), ent = await teamOk(b.ent, "ent"), part = await teamOk(b.part, "part");
-    await sql`update members set loc_team = ${loc}, ent_team = ${ent}, part_team = ${part} where id = ${m.id}`;
+    const voc = b.voc === undefined ? m.voc_team : await teamOk(b.voc, "voc");   // older pages do not send it
+    await sql`update members set loc_team = ${loc}, ent_team = ${ent}, part_team = ${part}, voc_team = ${voc} where id = ${m.id}`;
     return { ok: true };
   },
 
@@ -950,7 +951,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     const people = await sql`select m.name, o.opened_at,
         (select count(distinct x.prayer_id) from opens x where x.member_id = m.id and x.prayer_id = any(${last10}))::int as last10
       from members m left join opens o on o.member_id = m.id and o.prayer_id = ${pid} and o.round = ${curRound(pid)}
-      where m.left_at is null and (m.loc_team = ${tid} or m.ent_team = ${tid} or m.part_team = ${tid})
+      where m.left_at is null and (m.loc_team = ${tid} or m.ent_team = ${tid} or m.part_team = ${tid} or m.voc_team = ${tid})
       order by o.opened_at nulls last, m.name`;
     const [p] = await sql`select request from prayers where id = ${pid}`;
     return { team: t?.name, title: p ? short(p.request) : "", people, of: last10.length };
@@ -959,10 +960,10 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_members(b) {
     await requireAdmin(b.token);
     const last10 = (await sql`select id from prayers where sent_at is not null order by sent_at desc, id desc limit 10`).map((r) => r.id);
-    const members = await sql`select m.id, m.name, m.email, m.phone, m.parent_ok_at, m.parent_ok_note, m.joined_at, m.loc_team, m.ent_team, m.part_team,
-        l.name as loc, e.name as ent, p.name as part,
+    const members = await sql`select m.id, m.name, m.email, m.phone, m.parent_ok_at, m.parent_ok_note, m.joined_at, m.loc_team, m.ent_team, m.part_team, m.voc_team,
+        l.name as loc, e.name as ent, p.name as part, v.name as voc,
         (select count(distinct x.prayer_id) from opens x where x.member_id = m.id and x.prayer_id = any(${last10}))::int as last10
-      from members m left join teams l on l.id = m.loc_team left join teams e on e.id = m.ent_team left join teams p on p.id = m.part_team
+      from members m left join teams l on l.id = m.loc_team left join teams e on e.id = m.ent_team left join teams p on p.id = m.part_team left join teams v on v.id = m.voc_team
       where m.left_at is null order by lower(regexp_replace(trim(m.name), '^.*[[:space:]]', '')), lower(m.name)`;
     return { members, of: last10.length };
   },
@@ -998,9 +999,9 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     // A saved person who was missing an email or phone gets it added now, on their same record.
     if (m && email && !m.email) await sql`update members set email = ${email} where id = ${m.id}`;
     if (m && phone) await sql`update members set phone = ${phone} where id = ${m.id} and phone = ''`;
-    const loc = m ? null : await teamOk(b.loc, "loc"), ent = m ? null : await teamOk(b.ent, "ent"), part = m ? null : await teamOk(b.part, "part");
-    const [ps] = await sql`insert into personal_sends (prayer_id, invite, name, email, phone, via, loc_team, ent_team, part_team, member_id, email_subject, email_text, sent_at)
-      values (${id}, ${!m}, ${name}, ${email}, ${phone}, ${byText ? "text" : "email"}, ${loc}, ${ent}, ${part}, ${m ? m.id : null},
+    const loc = m ? null : await teamOk(b.loc, "loc"), ent = m ? null : await teamOk(b.ent, "ent"), part = m ? null : await teamOk(b.part, "part"), voc = m ? null : await teamOk(b.voc, "voc");
+    const [ps] = await sql`insert into personal_sends (prayer_id, invite, name, email, phone, via, loc_team, ent_team, part_team, voc_team, member_id, email_subject, email_text, sent_at)
+      values (${id}, ${!m}, ${name}, ${email}, ${phone}, ${byText ? "text" : "email"}, ${loc}, ${ent}, ${part}, ${voc}, ${m ? m.id : null},
         ${clean(b.email_subject, 150)}, ${cleanText(b.email_text, 3000)}, now())
       returning key, name, email, email_subject, email_text`;
     const base = b.practice ? SITE + "/test" : SITE;   // from the practice admin, the link opens the practice app
@@ -1013,7 +1014,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   // Coach Ty adds or fixes a person's details. Their personal link stays the same.
   async admin_member_edit(b) {
     await requireAdmin(b.token);
-    const [m] = await sql`select id from members where id = ${clean(b.id, 40)}`;
+    const [m] = await sql`select id, voc_team from members where id = ${clean(b.id, 40)}`;
     if (!m) throw new Oops("That person could not be found.");
     const name = clean(b.name, 80), email = clean(b.email, 120).toLowerCase() || null, phone = clean(b.phone, 30);
     if (name.length < 2) throw new Oops("Please type the first and last name.");
@@ -1023,7 +1024,8 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
       if (other) throw new Oops(`That email is already saved for ${other.name}.`);
     }
     const loc = await teamOk(b.loc, "loc"), ent = await teamOk(b.ent, "ent"), part = await teamOk(b.part, "part");
-    await sql`update members set name = ${name}, email = ${email}, phone = ${phone}, loc_team = ${loc}, ent_team = ${ent}, part_team = ${part} where id = ${m.id}`;
+    const voc = b.voc === undefined ? m.voc_team : await teamOk(b.voc, "voc");   // older pages do not send it
+    await sql`update members set name = ${name}, email = ${email}, phone = ${phone}, loc_team = ${loc}, ent_team = ${ent}, part_team = ${part}, voc_team = ${voc} where id = ${m.id}`;
     if (b.parent_ok !== undefined) await sql`update members set parent_ok_at = case when ${!!b.parent_ok} then coalesce(parent_ok_at, now()) else null end,
       parent_ok_note = ${clean(b.parent_ok_note, 200)} where id = ${m.id}`;
     if (email) await sql`delete from no_email where email = ${email}`;
@@ -1087,7 +1089,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_teams(b) {
     await requireAdmin(b.token);
     const rows = await sql`select t.id, t.grp, t.name, t.slug,
-        (select count(*) from members m where m.left_at is null and (m.loc_team = t.id or m.ent_team = t.id or m.part_team = t.id))::int as size
+        (select count(*) from members m where m.left_at is null and (m.loc_team = t.id or m.ent_team = t.id or m.part_team = t.id or m.voc_team = t.id))::int as size
       from teams t order by t.grp, (t.slug = 'other'), lower(t.name)`;
     return { teams: rows, site: SITE };
   },
@@ -1095,7 +1097,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
   async admin_team_add(b) {
     await requireAdmin(b.token);
     const name = clean(b.name, 80), grp = clean(b.grp, 4);
-    if (!name || !["loc", "ent", "part"].includes(grp)) throw new Oops("Please type a team name.");
+    if (!name || !["loc", "ent", "part", "voc"].includes(grp)) throw new Oops("Please type a team name.");
     let slug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "team";
     const [dupe] = await sql`select 1 from teams where slug = ${slug}`;
     if (dupe) slug += "-" + hex(2);
@@ -1115,7 +1117,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
       const [t] = await sql`select name from teams where id = ${tid}`;
       if (!t) throw new Oops("That team was not found.");
       name = t.name;
-      ms = await sql`select key, name, email from members where left_at is null and email is not null and (loc_team = ${tid} or ent_team = ${tid} or part_team = ${tid})`;
+      ms = await sql`select key, name, email from members where left_at is null and email is not null and (loc_team = ${tid} or ent_team = ${tid} or part_team = ${tid} or voc_team = ${tid})`;
     }
     const subject = clean(b.subject, 150) || (everyone ? "News for the Shield Team" : `News for the ${name} team`);
     const html = emailHtml({

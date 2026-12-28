@@ -35,6 +35,7 @@
       <label for="jLoc">Location team</label><select id="jLoc"></select>
       <label for="jEnt">Entertainment team</label><select id="jEnt"></select>
       <label for="jPart">Partner team</label><select id="jPart"></select>
+      <label for="jVoc">Vocations</label><select id="jVoc"></select>
       <p class="small muted">We use your name and email only to send you prayers. Your name is never shown to other Prayer Partners. No password is needed.</p>
       <div id="joinErr"></div>
       <button class="pri big" type="submit" id="joinBtn">Join the Shield Team</button>
@@ -89,7 +90,7 @@ const SHOW_ALERT_OFFER = false;  // the "Would you like prayers to arrive faster
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const GROUPS = [['loc','Location team'],['ent','Entertainment team'],['part','Partner team']];
+const GROUPS = [['loc','Location team'],['ent','Entertainment team'],['part','Partner team'],['voc','Vocations']];
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 
 async function api(action, data = {}){
@@ -498,7 +499,7 @@ async function showJoin(){
     const t = await api('teams', {via: teamSlug});
     data = null;
     const opts = g => '<option value="">None</option>' + t.teams.filter(x => x.grp === g).map(x => `<option value="${x.id}" ${t.preselect?.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
-    $('#jLoc').innerHTML = opts('loc'); $('#jEnt').innerHTML = opts('ent'); $('#jPart').innerHTML = opts('part');
+    $('#jLoc').innerHTML = opts('loc'); $('#jEnt').innerHTML = opts('ent'); $('#jPart').innerHTML = opts('part'); $('#jVoc').innerHTML = opts('voc');
     if (t.preselect){ $('#joinFrom').textContent = `You opened the ${t.preselect.name} team link, so ${t.preselect.name} is already picked for you.`; $('#joinFrom').classList.remove('hide'); }
     $('#topTitle').textContent = 'Join the Shield Team'; $('#topSub').textContent = 'Pray for CoreFire';
     showOnly('join');
@@ -507,7 +508,7 @@ async function showJoin(){
 $('#joinForm').onsubmit = async e => {
   e.preventDefault(); $('#joinBtn').disabled = true; $('#joinErr').innerHTML = '';
   try {
-    const r = await api('join', {name:$('#jName').value, email:$('#jEmail').value, loc:$('#jLoc').value, ent:$('#jEnt').value, part:$('#jPart').value, via:teamSlug});
+    const r = await api('join', {name:$('#jName').value, email:$('#jEmail').value, loc:$('#jLoc').value, ent:$('#jEnt').value, part:$('#jPart').value, voc:$('#jVoc').value, via:teamSlug});
     if (r.key){ key = r.key; store.set('ps_key', key); $('#topTitle').textContent = 'Prayer Shield'; $('#topSub').textContent = 'The Shield Team · praying for CoreFire';
       note(`<h2>Welcome to the Shield Team, ${esc(r.name.split(' ')[0])}!</h2><p>You are all set. Your next prayer will arrive by email at <strong>${esc($('#jEmail').value)}</strong>.</p><p>We also sent you a welcome email with your personal link. Keep it in case you ever need it on a new phone.</p><button class="pri" id="goIn">Open Prayer Shield</button>`);
       $('#goIn').onclick = load; }

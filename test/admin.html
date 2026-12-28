@@ -76,7 +76,7 @@
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const GROUPS = [['loc','Location teams'],['ent','Entertainment teams'],['part','Partner teams']];
+const GROUPS = [['loc','Location teams'],['ent','Entertainment teams'],['part','Partner teams'],['voc','Vocations']];
 // Parts 1 and 2 of each new prayer start with these words. Coach Ty can change them for any prayer.
 const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire.';
 // The usual email words (the server uses the same words if a box is left empty).
@@ -115,7 +115,8 @@ const personalForm = (prayerPick) => `${prayerPick || ''}
   <details style="margin-top:8px"><summary>▸ Teams for a new person (optional)</summary>
     <label for="psLoc">Location team</label><select id="psLoc">${teamOpts('loc')}</select>
     <label for="psEnt">Entertainment team</label><select id="psEnt">${teamOpts('ent')}</select>
-    <label for="psPart">Partner team</label><select id="psPart">${teamOpts('part')}</select></details>
+    <label for="psPart">Partner team</label><select id="psPart">${teamOpts('part')}</select>
+    <label for="psVoc">Vocations</label><select id="psVoc">${teamOpts('voc')}</select></details>
   <p style="margin:14px 0 6px"><strong>How do you want to send it?</strong></p>
   <div class="row" style="gap:8px"><button class="chip" type="button" data-how="text" aria-pressed="true">📱 Text from my phone</button><button class="chip" type="button" data-how="email" aria-pressed="false">✉ Email</button></div>
   <div id="psText" style="margin-top:10px">
@@ -131,7 +132,7 @@ const wirePersonal = (getPrayer, after) => {
   document.querySelectorAll('[data-how]').forEach(c => c.onclick = () => {
     document.querySelectorAll('[data-how]').forEach(x => x.setAttribute('aria-pressed', x === c));
     $('#psText').classList.toggle('hide', c.dataset.how !== 'text'); $('#psMail').classList.toggle('hide', c.dataset.how !== 'email'); $('#psOut').innerHTML = ''; });
-  const base = () => ({prayer:getPrayer(), name:$('#psName').value, email:$('#psEmail').value, phone:$('#psPhone').value, practice: location.pathname.includes('/test/'), loc:$('#psLoc').value, ent:$('#psEnt').value, part:$('#psPart').value});
+  const base = () => ({prayer:getPrayer(), name:$('#psName').value, email:$('#psEmail').value, phone:$('#psPhone').value, practice: location.pathname.includes('/test/'), loc:$('#psLoc').value, ent:$('#psEnt').value, part:$('#psPart').value, voc:$('#psVoc').value});
   const clear = () => { $('#psEmail').value = $('#psName').value = $('#psPhone').value = ''; if (after) after(); };
   $('#psTGo').onclick = async () => {
     $('#psTGo').disabled = true;
@@ -558,7 +559,7 @@ const A = {
       <label for="mq">Search</label><input id="mq" placeholder="Type a name or email"><div id="mlist"></div>`);
     const draw = () => { const q = $('#mq').value.toLowerCase();
       const only = $('#mNoEmail').getAttribute('aria-pressed') === 'true';
-      $('#mlist').innerHTML = `<table class="tbl"><thead><tr><th>Name</th><th>Teams</th><th>Last ${r.of}</th><th></th></tr></thead><tbody>${r.members.filter(m => (!only || !m.email) && (m.name + ' ' + (m.email || '') + ' ' + m.phone).toLowerCase().includes(q)).map(m => `<tr><td>${esc(m.name)}<br><span class="small ${m.email ? 'muted' : ''}">${m.email ? esc(m.email) : '<b>No email yet</b>'}</span>${m.phone ? `<br><span class="small muted">${esc(m.phone)}</span>` : ''}</td><td class="small">${[m.loc,m.ent,m.part].filter(Boolean).map(esc).join('<br>') || 'No team'}</td><td class="small">${m.last10}</td><td><button class="sec" data-ed="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px;margin-bottom:6px">Edit</button><br><button class="sec" data-rm="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px">Remove</button></td></tr>`).join('')}</tbody></table>`;
+      $('#mlist').innerHTML = `<table class="tbl"><thead><tr><th>Name</th><th>Teams</th><th>Last ${r.of}</th><th></th></tr></thead><tbody>${r.members.filter(m => (!only || !m.email) && (m.name + ' ' + (m.email || '') + ' ' + m.phone).toLowerCase().includes(q)).map(m => `<tr><td>${esc(m.name)}<br><span class="small ${m.email ? 'muted' : ''}">${m.email ? esc(m.email) : '<b>No email yet</b>'}</span>${m.phone ? `<br><span class="small muted">${esc(m.phone)}</span>` : ''}</td><td class="small">${[m.loc,m.ent,m.part,m.voc].filter(Boolean).map(esc).join('<br>') || 'No team'}</td><td class="small">${m.last10}</td><td><button class="sec" data-ed="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px;margin-bottom:6px">Edit</button><br><button class="sec" data-rm="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px">Remove</button></td></tr>`).join('')}</tbody></table>`;
       document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => A.editPerson(r.members.find(m => m.id === b.dataset.ed)));
       document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Tap again'; return; } await api('admin_remove', {id:b.dataset.rm}); A.members(); }); };
     $('#mq').oninput = draw;
@@ -595,12 +596,13 @@ const A = {
       <label for="eLoc">Location team</label><select id="eLoc">${opts('loc', m.loc_team)}</select>
       <label for="eEnt">Entertainment team</label><select id="eEnt">${opts('ent', m.ent_team)}</select>
       <label for="ePart">Partner team</label><select id="ePart">${opts('part', m.part_team)}</select>
+      <label for="eVoc">Vocations</label><select id="eVoc">${opts('voc', m.voc_team)}</select>
       <label class="row" style="gap:8px;align-items:center;margin-top:14px;font-weight:400"><input type="checkbox" id="ePok" style="width:auto" ${m.parent_ok_at ? 'checked' : ''}> Parent’s OK received (for anyone under 18)${m.parent_ok_at ? ` <span class="small muted">· ${esc(PS.fmtS(m.parent_ok_at))}</span>` : ''}</label>
       <label for="ePokN">Note (optional)</label><input id="ePokN" value="${esc(m.parent_ok_note || '')}" placeholder="Example: Mom texted OK">
       <button class="pri" id="eSave" style="width:100%;margin-top:12px">Save</button>
       <button class="sec" id="eBack" style="width:100%;margin-top:8px">Back to Members</button><div id="eOut"></div>`);
     $('#eBack').onclick = () => A.members();
-    $('#eSave').onclick = async () => { try { await api('admin_member_edit', {id:m.id, name:$('#eName').value, email:$('#eEmail').value, phone:$('#ePhone').value, loc:$('#eLoc').value, ent:$('#eEnt').value, part:$('#ePart').value, parent_ok:$('#ePok').checked, parent_ok_note:$('#ePokN').value}); A.members(); } catch(e){ fail($('#eOut'), e); } };
+    $('#eSave').onclick = async () => { try { await api('admin_member_edit', {id:m.id, name:$('#eName').value, email:$('#eEmail').value, phone:$('#ePhone').value, loc:$('#eLoc').value, ent:$('#eEnt').value, part:$('#ePart').value, voc:$('#eVoc').value, parent_ok:$('#ePok').checked, parent_ok_note:$('#ePokN').value}); A.members(); } catch(e){ fail($('#eOut'), e); } };
   },
   async teams(){
     await loadTeams();
