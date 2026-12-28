@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prayer Shield</title>
+<meta name="description" content="A prayer for CoreFire, with part of the journey so far.">
+<meta property="og:title" content="CoreFire Prayer Shield">
+<meta property="og:description" content="A prayer for CoreFire, with part of the journey so far.">
+<meta property="og:image" content="https://corefireprayer.org/brand/prayer-shield-logo-1024.png">
+<meta property="og:type" content="website">
 <meta name="description" content="CoreFire Prayer Shield: the Shield Team praying for CoreFire.">
 <meta name="apple-mobile-web-app-title" content="Prayer Shield">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,13 +28,14 @@
   <section id="join" class="hide">
     <form class="card" id="joinForm">
       <p class="small muted hide" id="joinFrom"></p>
-      <p>Thank you for agreeing to pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.</p>
+      <p>Thank you for agreeing to pray for CoreFire. About once a week, you will receive a short prayer by email. Simply open it.</p>
       <label for="jName">First and last name</label><input id="jName" autocomplete="name" required>
       <label for="jEmail">Email address</label><input id="jEmail" type="email" autocomplete="email" required>
       <p class="muted" style="margin:18px 0 0">Choose any teams you would like to pray with. Each one is optional.</p>
       <label for="jLoc">Location team</label><select id="jLoc"></select>
-      <label for="jEnt">Gospel Entertainment team</label><select id="jEnt"></select>
+      <label for="jEnt">Entertainment team</label><select id="jEnt"></select>
       <label for="jPart">Partner team</label><select id="jPart"></select>
+      <label for="jVoc">Vocations</label><select id="jVoc"></select>
       <p class="small muted">We use your name and email only to send you prayers. Your name is never shown to other Prayer Partners. No password is needed.</p>
       <div id="joinErr"></div>
       <button class="pri big" type="submit" id="joinBtn">Join the Shield Team</button>
@@ -54,14 +60,12 @@
       <div class="card hide" id="faithCard"></div><!-- faithfulness line: hidden for now, may return lower on the page -->
       <div class="card" id="progressCard"></div>
       <div class="card soon"><h3>Help us test the Bible Questions</h3>
-        <p>These twelve questions are at the heart of CoreFire. Through our entertainment entities, especially our documentaries, CoreFire can train young people in far greater numbers than any building can hold.</p>
-        <p>For decades, thousands of young people have answered these questions with pen and paper. You are the first to test them digitally. Answer a question, or leave a suggestion. Your feedback is appreciated.</p>
+        <p>For decades, thousands of young people have answered these questions with pen and paper. Now you can test them digitally. Answer a question, or leave a suggestion. Your feedback is appreciated.</p>
         <button class="pri" id="bqOpen" style="width:100%">Open the 12 Questions</button></div>
       <div class="grid2" style="margin-bottom:40px">
         <button class="pri" id="mpBtn">🙏 My Prayers: try it yourself</button>
-        <button class="sec" data-page="why">Why We Pray</button>
-        <button class="sec" data-page="plan">Read the Latest Plan</button>
         <button class="sec" data-page="bible">Bible Questions and Crew Challenges</button>
+        <button class="sec" data-page="plan">Read the Latest Facility Plan</button>
         <button class="sec" data-page="settings">My Settings</button>
         <button class="sec" data-page="home" id="homeBtn">📲 Add to my home screen</button>
         <button class="sec" data-page="feedback">💬 Send us your feedback</button>
@@ -86,7 +90,7 @@ const SHOW_ALERT_OFFER = false;  // the "Would you like prayers to arrive faster
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const GROUPS = [['loc','Location team'],['ent','Gospel Entertainment team'],['part','Partner team']];
+const GROUPS = [['loc','Location team'],['ent','Entertainment team'],['part','Partner team'],['voc','Vocations']];
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 
 async function api(action, data = {}){
@@ -101,7 +105,8 @@ const note = html => { $('#note').innerHTML = html; showOnly('note'); };
 // ---------- read the link, then tidy the address bar so the personal key is not copied by accident
 const qs = new URLSearchParams(location.search);
 if (qs.get('k')) store.set('ps_key', qs.get('k'));
-const wantPrayer = Number(qs.get('p')) || null;
+let wantPrayer = Number(qs.get('p')) || null;
+const sendKey = qs.get('s') || '';   // a prayer Coach Ty sent to this one person (it may also be their invitation)
 const wantLeave = qs.get('leave') === '1';
 const wantBq = Number(qs.get('bq')) || 0;   // from a reply email: open that question
 const teamSlug = qs.get('team') || '';
@@ -111,6 +116,10 @@ let key = store.get('ps_key');
 let data = null, current = null;
 let storyOrder = 'imp', listOrder = 'top';   // each box keeps its own choice; the progress box starts with Coach Ty's Top 5
 let backTo = null;                           // where the top Back button goes
+// When the questions were opened from the button in a prayer entry, Back returns to that entry.
+let bqReturn = null;
+let bqReturnText = '← Back to the prayer';
+const bqBackLabel = () => { $('#backBtn').textContent = bqReturn ? bqReturnText : '← Back'; };
 
 // ---------- counting a prayer: only when a real person has it on screen
 function recordOpen(p){
@@ -125,7 +134,7 @@ function recordOpen(p){
 
 const showPage = (html, red) => {
   $('#memberMain').classList.add('hide'); $('#memberPage').classList.remove('hide');
-  $('#pageBody').classList.toggle('rb', !!red); $('#pageBody').innerHTML = html; window.scrollTo(0,0);
+  $('#pageBody').classList.toggle('rb', red === true); $('#pageBody').classList.toggle('bare', red === 'bare'); $('#pageBody').innerHTML = html; window.scrollTo(0,0);
 };
 function openPrayer(id, toStory){
   current = data.prayers.find(x => x.id === Number(id)) || data.prayers[0];
@@ -134,6 +143,7 @@ function openPrayer(id, toStory){
 }
 
 function renderMember(){
+  bqReturn = null; bqBackLabel();
   $('#memberMain').classList.remove('hide'); $('#memberPage').classList.add('hide');
   const ps = data.prayers;
   if (!ps.length){
@@ -144,16 +154,17 @@ function renderMember(){
   $('#storyCard').classList.remove('hide');
   const p = current = ps.find(x => x.id === current?.id) || ps[0];
   const isLatest = p.id === ps[0].id;
-  // The newest prayer shows all three parts. Older prayers show only the specific request.
+  // The title first. The newest prayer shows all three parts; older prayers show only the specific request.
+  // The label (Answered, In Progress) belongs to the entry that holds part 3.
   $('#prayerCard').innerHTML = `
-    <div class="when">${esc(PS.fmt(p.date))}${isLatest ? ' · Newest prayer' : ''}${p.round > 1 ? ' · Sent again' : ''}</div>
-    ${p.status ? `<p style="margin:6px 0">${PS.badgeS(p.status)}</p>` : ''}
-    ${isLatest ? PS.prayerBody(p) : `<p class="req">${esc(p.request)}</p>`}
+    ${p.title ? `<p class="ptitle">${esc(p.title)}</p>` : ''}
+    <div class="when">${esc(PS.fmt(p.date))}${isLatest ? ' · Newest prayer' : ''}</div>
+    ${isLatest ? PS.prayerBody(p, PS.reqExtra(p)) : `<p class="req">${esc(p.request)}</p>${PS.reqExtra(p)}`}
     ${SHOW_COUNTS ? `<div class="thanks">You are one of ${p.prayed + (p.opened ? 0 : 1)} Prayer Partners who have prayed for this so far.</div>` : ''}`;
   recordOpen(p);
   $('#storyCard').innerHTML = PS.storyHTML(p, storyOrder, false);
   $('#storyCard').querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const y = window.scrollY; storyOrder = b.dataset.o; renderMember(); window.scrollTo(0, y); });
-  $('#storyCard').querySelectorAll('[data-e]').forEach(b => b.onclick = () => entryView(Number(b.dataset.e)));
+  $('#storyCard').querySelectorAll('[data-e]').forEach(b => b.onclick = () => fullList(Number(b.dataset.e)));
   $('#storyCard').querySelectorAll('[data-all]').forEach(b => b.onclick = () => fullList(null));
   // To start: the Top 5 that Coach Ty picked (spots 1 to 5), with the newest requests filling any empty spots.
   // After a Prayer Partner taps Oldest, Newest or Most important, the list follows that choice.
@@ -169,19 +180,18 @@ function renderMember(){
   $('#progressCard').querySelectorAll('[data-lo]').forEach(b => b.onclick = () => { const y = window.scrollY; listOrder = b.dataset.lo; renderMember(); window.scrollTo(0, y); });
   $('#allPr').onclick = allPrayers;
 }
-function entryView(eid){
-  const p = current, e = p.entries.find(x => x.id === eid);
-  showPage(PS.entryHTML(p, e, storyOrder, false), true);
-  backTo = () => openPrayer(p.id, true);
-  $('#pageBody').querySelectorAll('[data-go]').forEach(b => b.onclick = () => entryView(Number(b.dataset.go)));
-  $('#pageBody').querySelector('[data-full]').onclick = () => fullList(eid);
-}
-function fullList(fromEid){
+// Tapping an entry opens the full list right away, at that entry, with the order buttons at the top.
+function fullList(eid, count){
   const p = current;
-  showPage(PS.fullHTML(p, storyOrder, false), true);
-  backTo = () => fromEid ? entryView(fromEid) : openPrayer(p.id, true);
-  $('#pageBody').querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
-  PS.wireMore($('#pageBody'));
+  showPage(PS.fullHTML(p, storyOrder, {count: count || (eid ? PS.fullCount(p, storyOrder, eid) : 0)}), true);
+  backTo = () => openPrayer(p.id, true);
+  const root = $('#pageBody');
+  root.querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
+  root.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { storyOrder = b.dataset.fo; fullList(null); });
+  root.querySelectorAll('[data-fmore]').forEach(b => b.onclick = () => { const y = window.scrollY; fullList(null, Number(b.dataset.fmore)); window.scrollTo(0, y); });
+  root.querySelectorAll('[data-gobq]').forEach(b => b.onclick = () => { const e = Number(b.dataset.gobq); bqReturn = () => fullList(e); bqReturnText = '← Back to the prayer'; bqList(); });
+  PS.wireMore(root);
+  if (eid) PS.goTo(eid);
 }
 function allPrayers(){
   const ord = listOrder === 'top' ? 'new' : listOrder;   // the full list has no Top 5 order; show newest first
@@ -201,7 +211,7 @@ const myStatus = qi => (myThread(qi)?.status) || (BQ_EXAMPLES[qi]?.status) || 'r
 async function bqList(){
   showPage('<p class="muted">Loading…</p>', false);
   try { await bqLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
-  backTo = null;
+  backTo = bqReturn ? () => { const f = bqReturn; bqReturn = null; bqBackLabel(); f(); } : null; bqBackLabel();
   $('#pageBody').innerHTML = `<h2>The 12 Bible Questions</h2>
     <p>Thank you for testing these questions. Tap a question to give an answer, or to leave a comment or suggestion. Your feedback is appreciated.</p>
     <ol class="bql">${BQ.map((q, i) => `<li><button data-q="${i}"><span class="bqn">${i+1}</span><span class="bqt">${esc(q)}<br>${bqPill(myStatus(i))}</span></button></li>`).join('')}</ol>`;
@@ -211,24 +221,27 @@ async function bqView(qi, msg){
   if (!bqThreads){ showPage('<p class="muted">Loading…</p>', false); try { await bqLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; } }
   const ex = BQ_EXAMPLES[qi], mine = myThread(qi);
   showPage(`<p class="small muted" style="margin:0">Question ${qi+1} of 12</p>
-    <p class="req">${esc(BQ[qi])}</p><p style="margin:4px 0 0">${bqPill(myStatus(qi))}</p>
+    <p class="req">${esc(BQ[qi])}</p><p style="margin:4px 0 0">${bqPill(myStatus(qi))}${mine && mine.solid_at ? ` <span class="small muted">since ${esc(PS.fmtS(mine.solid_at))}. Solid stays Solid, so keep adding new thoughts anytime.</span>` : ''}</p>
     ${ex && !mine ? `<div class="bqex"><p class="small" style="margin:0 0 6px"><strong>Example:</strong> how one young person worked through this question.</p>${ex.posts.map(p => postHTML(p, false)).join('')}</div>` : ''}
     ${mine ? mine.posts.map(p => postHTML(p, true)).join('') : ''}
-    <label for="bqText">${mine ? 'Add to your answer' : 'Your answer'}</label>
-    <textarea id="bqText" placeholder="Type your answer, or a comment or suggestion about this question."></textarea>
-    <div class="row" style="margin-top:10px"><button class="pri" id="bqAns">Send answer</button><button class="sec" id="bqCom">Send comment</button></div>
+    <label for="bqText">${mine ? 'Add something new' : 'Your answer'}</label>
+    <textarea id="bqText" placeholder="${mine ? 'Type a new thought, or a question for your mentor.' : 'Type your answer, or a comment or suggestion about this question.'}"></textarea>
+    ${mine ? `<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="pri" id="bqAns" data-kind="thought">Add a new thought</button><button class="pri" id="bqAsk">Ask my mentor</button><button class="sec" id="bqCom">Send comment</button></div>`
+      : `<div class="row" style="margin-top:10px"><button class="pri" id="bqAns" data-kind="answer">Send answer</button><button class="sec" id="bqCom">Send comment</button></div>`}
     <div id="bqMsg">${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}</div>
+    ${mine && mine.posts.some(p => p.verse_text) ? `<p class="small muted" style="margin-top:16px">${esc(BQX.EASY_CREDIT)}</p>` : ''}
     <div class="navrow">${qi > 0 ? `<button class="sec" data-gq="${qi-1}">← Previous</button>` : ''}${qi < 11 ? `<button class="sec" data-gq="${qi+1}">Next →</button>` : ''}<button class="sec" id="bqAll">All questions</button></div>`, false);
-  backTo = bqList;
+  backTo = bqList; bqBackLabel();
   const send = async kind => {
     const text = $('#bqText').value.trim();
     if (!text){ $('#bqMsg').innerHTML = '<p class="err">Please type something first.</p>'; return; }
-    $('#bqAns').disabled = $('#bqCom').disabled = true;
-    try { await api('bq_post', {key, qi, kind, text}); await bqLoad();
-      bqView(qi, kind === 'answer' ? 'Thank you. Your answer was sent to a mentor.' : 'Thank you. Your comment was sent.');
-    } catch(e){ $('#bqMsg').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#bqAns').disabled = $('#bqCom').disabled = false; }
+    document.querySelectorAll('#bqAns,#bqAsk,#bqCom').forEach(x => x.disabled = true);
+    const said = {answer:'Thank you. Your answer was sent to a mentor.', thought:'Thank you. Your new thought was added, and a mentor will see it.', question:'Thank you. Your question was sent to your mentor.', comment:'Thank you. Your comment was sent.'};
+    try { await api('bq_post', {key, qi, kind, text}); await bqLoad(); bqView(qi, said[kind]);
+    } catch(e){ $('#bqMsg').innerHTML = `<p class="err">${esc(e.message)}</p>`; document.querySelectorAll('#bqAns,#bqAsk,#bqCom').forEach(x => x.disabled = false); }
   };
-  $('#bqAns').onclick = () => send('answer');
+  $('#bqAns').onclick = () => send($('#bqAns').dataset.kind);
+  if ($('#bqAsk')) $('#bqAsk').onclick = () => send('question');
   $('#bqCom').onclick = () => send('comment');
   $('#pageBody').querySelectorAll('[data-gq]').forEach(b => b.onclick = () => bqView(Number(b.dataset.gq)));
   $('#bqAll').onclick = bqList;
@@ -243,60 +256,59 @@ async function mpList(){
   backTo = null;
   showPage('<p class="muted">Loading…</p>', false);
   try { await mpLoad(); } catch(e){ $('#pageBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
-  $('#pageBody').innerHTML = `<h2>My Prayers</h2>
-    <p>Keep your own prayer requests here, and add to each one’s story as God answers. They are not shared with other Prayer Partners. During this testing phase, Coach Ty can read them, so maybe skip anything that would make him blush! 😊</p>
-    <button class="pri" id="mpNew" style="width:100%;margin:4px 0 10px">+ New prayer</button>
-    ${myPs.length ? `${PS.chips(mpOrder, 'data-mo')}<ul class="pl">${PS.sortBy(myPs, mpOrder).map(PS.plItem).join('')}</ul>` : '<p class="muted">You have no prayers yet. Tap “New prayer” to start.</p>'}`;
+  showPage(`<div class="card"><h2>My Prayers</h2>
+    <p>Keep your own prayer requests here, and add to each one’s story as God answers. They work just like CoreFire’s prayer requests, and they are not shared with other Prayer Partners.</p>
+    <p>We are in the first weeks of testing, and Coach Ty is still developing this part of the app. To learn how it works with real people, Coach Ty can read what is written here during this testing phase, so maybe skip anything that would make him blush! 😊</p>
+    <p>Your testing and your feedback are a real gift. Together we are building something that can help young people, especially those going through difficult situations.</p>
+    <p>After testing, your prayers will be private: only you will be able to read them, or a counselor or mentor you choose to give access to.</p>
+    <button class="pri" id="mpNew" style="width:100%;margin:4px 0 0">+ New prayer</button></div>
+    <div class="card"><h3>My prayer requests and progress</h3>
+    ${myPs.length ? `${PS.chips(mpOrder, 'data-mo')}<ul class="pl">${PS.sortBy(myPs, mpOrder).map(PS.plItem).join('')}</ul>` : '<p class="muted">You have no prayers yet. Tap “New prayer” to start.</p>'}</div>`, 'bare');
   $('#mpNew').onclick = mpNew;
   $('#pageBody').querySelectorAll('[data-mo]').forEach(b => b.onclick = () => { mpOrder = b.dataset.mo; mpList(); });
   $('#pageBody').querySelectorAll('.pl button').forEach(b => b.onclick = () => mpView(Number(b.dataset.id)));
 }
 function mpNew(){
   showPage(`<h2>New prayer</h2>
+    <label for="mpTitle">A short title</label><input id="mpTitle" placeholder="Example: My friend Dana’s job search">
     <label for="mpText">Your prayer request</label><textarea id="mpText" placeholder="Example: Peace for my friend who just lost her job."></textarea>
-    <label>How important is it to you? (1 to 10)</label>${PS.rankRow(5, 'data-nr')}
+    <label>How important is it to you?</label>${PS.rankRow(1, 'data-nr')}
     <p class="small muted" style="margin:4px 0 0">You can change this any time.</p>
+    <div class="rankbox" style="margin-top:16px"><strong>When did this prayer begin? (optional)</strong>
+      <p class="small muted" style="margin:2px 0 0">Take a moment to look back. Write what you remember about how it started. It becomes the first page of this prayer’s story.</p>
+      <label for="mpBegin">What do you remember?</label><textarea id="mpBegin" placeholder="Example: Dana first told me about the layoffs at dinner last spring."></textarea>
+      ${PS.dateField('mb', null, 'month', 'About when?')}</div>
     <div class="row" style="margin-top:16px"><button class="pri" id="mpSave">Save prayer</button><button class="sec" id="mpCancel">Cancel</button></div><div id="mpErr"></div>`, true);
   backTo = mpList;
-  let imp = 5;
+  PS.wireDate('mb');
+  let imp = 1;
   $('#pageBody').querySelectorAll('[data-nr]').forEach(b => b.onclick = () => { imp = Number(b.dataset.nr); $('#pageBody').querySelectorAll('[data-nr]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#mpCancel').onclick = mpList;
   $('#mpSave').onclick = async () => {
     $('#mpSave').disabled = true;
-    try { const r = await api('my_add', {key, request:$('#mpText').value, imp}); await mpLoad(); mpView(r.id); }
+    const d = PS.readDate('mb');
+    try { const r = await api('my_add', {key, title:$('#mpTitle').value, request:$('#mpText').value, imp, begin_text:$('#mpBegin').value, begin_on:d.value, begin_prec:d.prec}); await mpLoad(); mpView(r.id); }
     catch(e){ $('#mpErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#mpSave').disabled = false; }
   };
 }
-function mpView(id){
-  const p = mpFind(id); if (!p) return mpList();
-  showPage(`<p class="small muted" style="margin:0">${esc(PS.fmt(p.date))} · My prayer</p>
-    <p class="req">${esc(p.request)}</p>${PS.badgeS(p.status)}
-    <div class="rankbox"><strong>Importance: ${p.imp} of 10</strong>${PS.rankRow(p.imp, 'data-pr')}
-      ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${r.imp} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}</div>
-    <div style="margin-top:14px">${PS.storyHTML(p, mpStory, true)}</div>
-    <button class="sec" id="mpEdit" style="width:100%;margin-top:14px">✎ Edit this prayer</button>
-    <button class="sec" id="mpBack" style="width:100%;margin-top:10px">← All my prayers</button>`, true);
-  backTo = mpList;
-  const root = $('#pageBody');
-  root.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { await api('my_rank', {key, id, imp:b.dataset.pr}); await mpLoad(); mpView(id); });
-  root.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { mpStory = b.dataset.o; mpView(id); });
-  root.querySelectorAll('[data-e]').forEach(b => b.onclick = () => mpEntry(id, Number(b.dataset.e)));
-  root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => mpAdd(id));
-  root.querySelectorAll('[data-all]').forEach(b => b.onclick = () => mpFull(id, null));
-  $('#mpBack').onclick = mpList;
-  $('#mpEdit').onclick = () => mpEdit(id);
-}
+// Tapping one of my prayers opens one page: the prayer in a red box on top, then all its entries below.
+function mpView(id){ mpFull(id, null); }
 function mpEdit(id){
   const p = mpFind(id);
   showPage(`<h2>Edit this prayer</h2>
+    <div class="rankbox"><strong>${PS.impLabel(p.imp)}</strong>
+      <p class="small muted" style="margin:2px 0 8px">Tap a number to change it. Changes are saved with the date.</p>${PS.rankRow(p.imp, 'data-pr')}
+      ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(r => `${PS.impN(r.imp)} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${PS.impN(p.imp)}.</p>` : ''}</div>
+    <label for="meTitle">Title</label><input id="meTitle" value="${esc(PS.title(p))}">
     <label for="meText">Your prayer request</label><textarea id="meText">${esc(p.request)}</textarea>
     <div class="row" style="margin-top:16px"><button class="pri" id="meSave">Save changes</button><button class="sec" id="meCancel">Cancel</button></div><div id="meErr"></div>
     <button class="sec" id="meDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this prayer</button>`, true);
   backTo = () => mpView(id);
+  $('#pageBody').querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { await api('my_rank', {key, id, imp:b.dataset.pr}); await mpLoad(); mpEdit(id); });
   $('#meCancel').onclick = () => mpView(id);
   $('#meSave').onclick = async () => {
     $('#meSave').disabled = true;
-    try { await api('my_edit', {key, id, request:$('#meText').value}); await mpLoad(); mpView(id); }
+    try { await api('my_edit', {key, id, title:$('#meTitle').value, request:$('#meText').value}); await mpLoad(); mpView(id); }
     catch(e){ $('#meErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#meSave').disabled = false; }
   };
   $('#meDel').onclick = async () => {
@@ -304,52 +316,71 @@ function mpEdit(id){
     try { await api('my_delete', {key, id}); mpList(); } catch(e){ $('#meErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
 }
-function mpEntry(id, eid){
-  const p = mpFind(id), e = p.entries.find(x => x.id === eid);
-  const list = PS.sortBy(p.entries, mpStory), i = list.indexOf(e), prev = list[i-1], next = list[i+1];
-  showPage(`<p class="small muted" style="margin:0">Entry ${i+1} of ${list.length} (${PS.ORDNAME[mpStory]})</p><p class="req">${esc(p.request)}</p>
-    ${PS.entryBlock(e, true, true, false, true)}
-    <div class="navrow">${prev ? `<button class="sec" data-go="${prev.id}">← Previous</button>` : ''}${next ? `<button class="sec" data-go="${next.id}">Next →</button>` : ''}<button class="sec" data-full="1">Full list</button></div>
-    <button class="sec" id="meEntryEdit" style="width:100%;margin-top:10px">✎ Edit this entry</button>`, true);
-  backTo = () => mpView(id);
+// The full list of one of my prayers: order buttons on top, and on each entry “Add an update” and “Edit.”
+function mpFull(id, eid, count){
+  const p = mpFind(id); if (!p) return mpList();
+  showPage(`<article class="card prayer rb"><p class="ptitle">${esc(PS.title(p))}</p>
+      <div class="when">${esc(PS.fmt(p.date))} · My prayer</div>
+      <p class="req3">${esc(p.request)}</p>
+      <p class="small muted" style="margin:0 0 12px">${PS.impDot(p.imp)} ${PS.impLabel(p.imp)}</p>
+      <button class="sec" id="mpEdit" style="width:100%">✎ Edit this prayer</button></article>
+    <div class="card rb">${PS.fullHTML(p, mpStory, {admin:true, mine:true, tools:'mine', noTitle:true, backText:'← All my prayers', count: count || (eid ? PS.fullCount(p, mpStory, eid) : 0)})}</div>`, 'bare');
+  backTo = mpList;
   const root = $('#pageBody');
-  $('#meEntryEdit').onclick = () => mpAdd(id, e);
-  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => mpEntry(id, Number(b.dataset.go)));
-  root.querySelector('[data-full]').onclick = () => mpFull(id, eid);
-  root.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await api('my_entry_rank', {key, id:eid, imp:b.dataset.r}); await mpLoad(); mpEntry(id, eid); });
-}
-function mpFull(id, fromEid){
-  const p = mpFind(id);
-  showPage(PS.fullHTML(p, mpStory, false), true);
-  backTo = () => fromEid ? mpEntry(id, fromEid) : mpView(id);
-  $('#pageBody').querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
-  PS.wireMore($('#pageBody'));
+  root.querySelectorAll('[data-fb]').forEach(b => b.onclick = mpList);
+  root.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { const y = window.scrollY; mpStory = b.dataset.fo; mpFull(id, null); window.scrollTo(0, y); });
+  root.querySelectorAll('[data-fmore]').forEach(b => b.onclick = () => { const y = window.scrollY; mpFull(id, null, Number(b.dataset.fmore)); window.scrollTo(0, y); });
+  root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => mpAdd(id));
+  root.querySelectorAll('[data-uadd]').forEach(b => b.onclick = () => mpUpd(id, Number(b.dataset.uadd)));
+  root.querySelectorAll('[data-eedit]').forEach(b => b.onclick = () => mpAdd(id, p.entries.find(e => e.id === Number(b.dataset.eedit))));
+  root.querySelectorAll('[data-uedit]').forEach(b => b.onclick = () => { const f = PS.findUpdate(p, Number(b.dataset.uedit)); mpUpd(id, f.e.id, f.u); });
+  $('#mpEdit').onclick = () => mpEdit(id);
+  PS.wireMore(root);
+  if (eid) PS.goTo(eid);
 }
 function mpAdd(id, e){   // with an entry: edit it; without: add a new one
-  const p = mpFind(id), today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0,10);
-  showPage(`<h2>${e ? 'Edit this entry' : 'Add an entry'}</h2><p class="req" style="font-size:18px">${esc(p.request)}</p>
-    <label for="maDate">When did this happen?</label><input id="maDate" type="date" value="${e ? esc(String(e.happened_on).slice(0,10)) : today}" max="${today}">
-    <label for="maWhat">What happened?</label><textarea id="maWhat" placeholder="Example: The doctor called with good news.">${e ? esc(e.what) : ''}</textarea>
-    ${e ? '' : `<label>How important is this moment? (1 to 10)</label>${PS.rankRow(5, 'data-ar')}`}
-    <label for="maKind">Kind of moment</label><select id="maKind"><option value="hard">🛡️ A hard moment</option><option value="good">🔥 Good news</option><option value="note" selected>📌 Update</option></select>
-    <label for="maSt">Prayer label after this entry</label><select id="maSt"><option value="same">Keep the same (${p.status ? PS.STATUS[p.status] : 'no label'})</option><option value="answered">Answered (green)</option><option value="differently">Answered Differently (red)</option><option value="progress">In Progress (yellow)</option><option value="">No label</option></select>
-    <div class="row" style="margin-top:18px"><button class="pri" id="maSave">${e ? 'Save changes' : 'Save this entry'}</button><button class="sec" id="maCancel">Cancel</button></div><div id="maErr"></div>
-    ${e ? '<button class="sec" id="maDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this entry</button>' : ''}`, true);
-  backTo = () => e ? mpEntry(id, e.id) : mpView(id);
-  if (e){
-    $('#maKind').value = e.kind; $('#maSt').value = e.status ?? 'same';
-    $('#maDel').onclick = async () => {
-      if (!$('#maDel').dataset.sure){ $('#maDel').dataset.sure = 1; $('#maDel').textContent = 'Tap again to delete this entry'; return; }
-      try { await api('my_entry_delete', {key, id:e.id}); await mpLoad(); mpView(id); } catch(x){ $('#maErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; }
-    };
-  }
-  let imp = 5;
-  $('#pageBody').querySelectorAll('[data-ar]').forEach(b => b.onclick = () => { imp = Number(b.dataset.ar); $('#pageBody').querySelectorAll('[data-ar]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-  $('#maCancel').onclick = () => e ? mpEntry(id, e.id) : mpView(id);
-  $('#maSave').onclick = async () => {
-    $('#maSave').disabled = true;
-    try { await api(e ? 'my_entry_edit' : 'my_entry_add', {key, id:e?.id, prayer:id, happened_on:$('#maDate').value, what:$('#maWhat').value, imp, kind:$('#maKind').value, status:$('#maSt').value}); await mpLoad(); mpView(id); }
-    catch(e){ $('#maErr').innerHTML = `<p class="err">${esc(e.message)}</p>`; $('#maSave').disabled = false; }
+  const p = mpFind(id);
+  const others = myPs.filter(x => x.id !== id);
+  showPage((e ? `<div class="rankbox" style="margin-bottom:14px"><strong>${PS.impLabel(e.imp)}</strong>${PS.rankRow(e.imp, 'data-er')}</div>` : '') + PS.entryForm(PS.title(p), e, false)
+    + (e && others.length ? `<div class="rankbox" style="margin-top:22px"><strong>Move this entry</strong>
+        <p class="small muted" style="margin:2px 0 8px">Moves it, with its updates, into the story of another of your prayers.</p>
+        <select id="mvTo">${others.map(x => `<option value="${x.id}">${esc(PS.title(x))}</option>`).join('')}</select>
+        <button class="sec" id="mvGo" style="width:100%;margin-top:8px">Move this entry</button></div>` : '')
+    + (e ? '<button class="sec" id="fDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this entry</button>' : ''), true);
+  const back = () => e ? mpFull(id, e.id) : mpView(id);
+  backTo = back;
+  const read = PS.wireEntryForm(e);
+  $('#pageBody').querySelectorAll('[data-er]').forEach(b => b.onclick = async () => { await api('my_entry_rank', {key, id:e.id, imp:b.dataset.er}); await mpLoad(); mpAdd(id, mpFind(id).entries.find(x => x.id === e.id)); });
+  if ($('#mvGo')) $('#mvGo').onclick = async () => {
+    if (!$('#mvGo').dataset.sure){ $('#mvGo').dataset.sure = 1; $('#mvGo').textContent = 'Tap again to move it'; return; }
+    const to = Number($('#mvTo').value);
+    try { await api('my_entry_move', {key, id:e.id, prayer:to}); await mpLoad(); mpFull(to, e.id); } catch(x){ $('#fErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+  };
+  if (e) $('#fDel').onclick = async () => {
+    if (!$('#fDel').dataset.sure){ $('#fDel').dataset.sure = 1; $('#fDel').textContent = 'Tap again to delete this entry and its updates'; return; }
+    try { await api('my_entry_delete', {key, id:e.id}); await mpLoad(); mpView(id); } catch(x){ $('#fErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+  };
+  $('#fCancel').onclick = back;
+  $('#fSave').onclick = async () => {
+    $('#fSave').disabled = true;
+    try { await api(e ? 'my_entry_edit' : 'my_entry_add', {key, id:e?.id, prayer:id, ...read()}); await mpLoad(); e ? mpFull(id, e.id) : mpView(id); }
+    catch(x){ $('#fErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; $('#fSave').disabled = false; }
+  };
+}
+function mpUpd(id, eid, u){   // with an update: edit it; without: add a new one
+  const p = mpFind(id), e = p.entries.find(x => x.id === eid);
+  showPage(PS.updateForm(e, u), true);
+  backTo = () => mpFull(id, eid);
+  const read = PS.wireUpdateForm();
+  $('#uCancel').onclick = () => mpFull(id, eid);
+  if (u) $('#uDel').onclick = async () => {
+    if (!$('#uDel').dataset.sure){ $('#uDel').dataset.sure = 1; $('#uDel').textContent = 'Tap again to delete this update'; return; }
+    try { await api('my_update_delete', {key, id:u.id}); await mpLoad(); mpFull(id, eid); } catch(x){ $('#uErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; }
+  };
+  $('#uSave').onclick = async () => {
+    $('#uSave').disabled = true;
+    try { await api(u ? 'my_update_edit' : 'my_update_add', {key, id:u?.id, entry:eid, ...read()}); await mpLoad(); mpFull(id, eid); }
+    catch(x){ $('#uErr').innerHTML = `<p class="err">${esc(x.message)}</p>`; $('#uSave').disabled = false; }
   };
 }
 $('#mpBtn').onclick = mpList;
@@ -363,17 +394,12 @@ const SHARE_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path
 const PLUS_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const teamSelect = (grp, sel) => '<option value="">None</option>' + data.teams.filter(t => t.grp === grp).map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
 const PAGES = {
-  why: () => `<h2>Why We Pray</h2>
-    <p>I believe in the power of prayer. I have seen it work, again and again, through more than four decades of building CoreFire. And I believe it is the most important thing anyone can do for this project.</p>
-    <p>CoreFire is more than a building, a school, or a show. As young people take part in Crew Challenges, many will have the chance to work through a series of Biblical discussion questions. The first twelve questions walk through what the Bible says about being saved and going to heaven. The number of young people who could answer those questions, in cities across the country and in countries around the world, could become very large.</p>
-    <p>That is exactly why we pray. The Bible tells us that the real battle is not against people: “For we wrestle not against flesh and blood, but against principalities, against powers, against the rulers of the darkness of this world, against spiritual wickedness in high places” (Ephesians 6:12, KJV). The dark side does not want young people to hear the good news. It will not want CoreFire to succeed, and we should expect resistance.</p>
-    <p>But prayer is stronger than any resistance we will face. “The effectual fervent prayer of a righteous man availeth much” (James 5:16, KJV). When you open each prayer, you are standing with us. You are part of the wall of protection around this work and around the young people it will reach.</p>
-    <p>We will share every answered prayer and every step of progress right here, so you can see God at work through your prayers. Thank you for standing with us.</p>
-    <p><strong>Coach Ty</strong></p>`,
   bible: () => `<h2>Bible Questions and Crew Challenges</h2>
-    <p>Crew Challenges are friendly competitions where teams of young people, called crews, work toward goals together. A sponsor provides the prize. A business, a church, a family, or an individual can fund a Crew Challenge, and the sponsor chooses what the young people will work on from an approved list, such as reading time, homework, Engineering League assignments, and discussion questions.</p>
-    <p>One of those choices is a series of online discussions based on twelve Biblical questions. For example, a church that supports missionaries in a developing country can sponsor a Crew Challenge there. Local leaders guide the crews, and each young person’s answers stay private, seen only by the leaders who work with them. Back home, the church sees the totals: how many young people took part, and how many of the twelve questions they learned to answer.</p>
-    <p>Before any of this reaches young people, the questions need to be tested by people who care about getting them right. That is you. Please pray for this part of CoreFire, and watch for your invitation to try the questions yourself.</p>`,
+    <p><strong>How can CoreFire train young people around the world? Buildings can hold only so many. The answer is Crew Challenges.</strong></p>
+    <p>Crew Challenges are friendly online competitions where teams of young people, called crews, work toward goals together. Because they happen online, a crew can take part from almost anywhere in the world. A sponsor provides the prize. A business, a church, a family, or an individual can fund a Crew Challenge, and the sponsor chooses what the young people will work on from an approved list, such as reading time, homework, Engineering League assignments, and discussion questions.</p>
+    <p>One of those choices is a series of online discussions based on the 12 Bible Questions. For example, a church that supports missionaries in a developing country can sponsor a Crew Challenge there. Local leaders guide the crews, and each young person’s answers stay private, seen only by the leaders who work with them. Back home, the church sees the totals: how many young people took part, and how many of the twelve questions they learned to answer.</p>
+    <p>Before young people begin answering them, the questions need to be tested by people who care about getting them right. That is you. Please pray for this part of CoreFire, and try the questions yourself.</p>
+    <button class="pri" id="bibleBq" style="width:100%">Open the 12 Questions</button>`,
   home: () => {
     const tab = /Android/i.test(navigator.userAgent) ? 'android' : 'iphone';
     return `<h2>Add Prayer Shield to your home screen</h2>
@@ -419,6 +445,7 @@ const PLAN_LINKS = {"1":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/don
 function memberPage(k){
   backTo = null; showPage(PAGES[k](), false);
   $('#planFab').classList.toggle('hide', k !== 'plan');
+  if (k === 'bible') $('#bibleBq').onclick = () => { bqReturn = () => memberPage('bible'); bqReturnText = '← Back'; bqList(); };
   if (k === 'plan') $('#planBack2').onclick = () => $('#backBtn').click();
   if (k === 'feedback') $('#fbSend').onclick = async () => {
     $('#fbSend').disabled = true;
@@ -472,7 +499,7 @@ async function showJoin(){
     const t = await api('teams', {via: teamSlug});
     data = null;
     const opts = g => '<option value="">None</option>' + t.teams.filter(x => x.grp === g).map(x => `<option value="${x.id}" ${t.preselect?.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
-    $('#jLoc').innerHTML = opts('loc'); $('#jEnt').innerHTML = opts('ent'); $('#jPart').innerHTML = opts('part');
+    $('#jLoc').innerHTML = opts('loc'); $('#jEnt').innerHTML = opts('ent'); $('#jPart').innerHTML = opts('part'); $('#jVoc').innerHTML = opts('voc');
     if (t.preselect){ $('#joinFrom').textContent = `You opened the ${t.preselect.name} team link, so ${t.preselect.name} is already picked for you.`; $('#joinFrom').classList.remove('hide'); }
     $('#topTitle').textContent = 'Join the Shield Team'; $('#topSub').textContent = 'Pray for CoreFire';
     showOnly('join');
@@ -481,11 +508,11 @@ async function showJoin(){
 $('#joinForm').onsubmit = async e => {
   e.preventDefault(); $('#joinBtn').disabled = true; $('#joinErr').innerHTML = '';
   try {
-    const r = await api('join', {name:$('#jName').value, email:$('#jEmail').value, loc:$('#jLoc').value, ent:$('#jEnt').value, part:$('#jPart').value, via:teamSlug});
+    const r = await api('join', {name:$('#jName').value, email:$('#jEmail').value, loc:$('#jLoc').value, ent:$('#jEnt').value, part:$('#jPart').value, voc:$('#jVoc').value, via:teamSlug});
     if (r.key){ key = r.key; store.set('ps_key', key); $('#topTitle').textContent = 'Prayer Shield'; $('#topSub').textContent = 'The Shield Team · praying for CoreFire';
       note(`<h2>Welcome to the Shield Team, ${esc(r.name.split(' ')[0])}!</h2><p>You are all set. Your next prayer will arrive by email at <strong>${esc($('#jEmail').value)}</strong>.</p><p>We also sent you a welcome email with your personal link. Keep it in case you ever need it on a new phone.</p><button class="pri" id="goIn">Open Prayer Shield</button>`);
       $('#goIn').onclick = load; }
-    else note(`<h2>${r.rejoined ? 'Welcome back!' : 'You are already on the Shield Team'}</h2><p>We just emailed your personal Prayer Shield link to <strong>${esc($('#jEmail').value)}</strong>. Open that email on this phone and tap the button.</p>`);
+    else note(`<h2>Welcome back!</h2><p>Good news: you are already one of our Prayer Partners, so there is nothing more to sign up for.</p><p>We just sent your personal Prayer Shield link to <strong>${esc($('#jEmail').value)}</strong>. Open that email and tap the button, and you will be right back in. No password needed.</p>`);
   } catch(err){ $('#joinErr').innerHTML = `<div class="err">${esc(err.message)}</div>`; }
   $('#joinBtn').disabled = false;
 };
@@ -496,7 +523,18 @@ $('#resendForm').onsubmit = async e => {
 };
 
 // ---------- start
+let welcomeName = '';
 async function load(){
+  if (sendKey && !load.sentDone){
+    showOnly('loading');
+    try {
+      const r = await api('personal_open', {s:sendKey, leave:wantLeave});
+      load.sentDone = true;
+      if (r.declined) return note(`<h2>You will not receive more emails</h2><p>Prayer Shield will not email you again. Thank you, and God bless you.</p>`);
+      key = r.key; store.set('ps_key', key); wantPrayer = r.prayer;
+      if (r.welcome) welcomeName = r.name || 'friend';
+    } catch(e){ load.sentDone = true; if (!key) return note(`<h2>This link is not working</h2><div class="err">${esc(e.message)}</div>`); }
+  }
   if (!key) return showJoin();
   showOnly('loading');
   try {
@@ -505,6 +543,9 @@ async function load(){
     data.prayers.forEach(PS.norm);
     current = data.prayers.find(p => p.id === wantPrayer) || data.prayers[0] || null;
     showOnly('member'); renderMember();
+    if (welcomeName){ const w = document.createElement('div'); w.className = 'msg'; w.style.margin = '0 0 12px';
+      w.innerHTML = `<strong>Welcome to the Shield Team, ${esc(welcomeName)}!</strong> Thank you for praying. About once a week, you will receive a short prayer by email.`;
+      $('#member').prepend(w); welcomeName = ''; }
     if (wantLeave){ memberPage('settings'); askLeave($('#leaveBox')); }
     else if (wantBq >= 1 && wantBq <= 12) bqView(wantBq - 1);
   } catch(e){
@@ -515,5 +556,6 @@ async function load(){
 load();
 }
 </script>
+<script src="update.js"></script>
 </body>
 </html>

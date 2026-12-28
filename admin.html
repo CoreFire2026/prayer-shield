@@ -29,6 +29,8 @@
 .pin input{text-align:center;font-size:28px;letter-spacing:12px}
 #qrBox{display:flex;justify-content:center;margin:12px 0}
 #qrBox svg{background:#fff;padding:6px;border-radius:8px}
+.emailbox{background:#faf7f4;border:1px solid #e6dfd9;border-radius:12px;padding:12px 14px;margin:16px 0 6px}
+@media (prefers-color-scheme:dark){.emailbox{background:#262322;border-color:#3d3836}.emailbox .muted{color:#c9c1bb}}
 </style>
 </head>
 <body>
@@ -49,6 +51,7 @@
       <button class="pri" data-a="newPrayer">New Prayer</button>
       <button class="pri" data-a="requests">Prayer Requests and Entries</button>
         <button class="pri" data-a="bq">Bible Question Answers</button>
+        <button class="sec" data-a="mentors">Mentors</button>
         <button class="sec" data-a="myp">My Prayers from Prayer Partners</button>
         <button class="sec" data-a="feedback">Feedback from Prayer Partners</button>
       <button class="sec" data-a="reports">Reports by Team</button>
@@ -73,9 +76,99 @@
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const GROUPS = [['loc','Location teams'],['ent','Gospel Entertainment teams'],['part','Partner teams']];
+const GROUPS = [['loc','Location teams'],['ent','Entertainment teams'],['part','Partner teams'],['voc','Vocations']];
 // Parts 1 and 2 of each new prayer start with these words. Coach Ty can change them for any prayer.
-const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire before the first wall has been built.';
+const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire.';
+// The usual email words (the server uses the same words if a box is left empty).
+const USUAL = {
+  prayer: ['A new prayer for CoreFire is ready', 'Thank you for standing with us on the Shield Team. A new prayer is waiting for you.\n\nTapping the button opens the prayer.', 'Open Today’s Prayer'],
+  again: ['Let’s pray again for CoreFire', 'Thank you for standing with us on the Shield Team. We are bringing this prayer back to the top, and we would love for you to pray it with us again.\n\nTapping the button opens the prayer.', 'Open the Prayer'],
+  personal: ['Would you pray this with us?', 'I am sending you this prayer personally, because it matters a lot right now. Tap the button to read it, and to see part of the journey so far.', 'Open the Prayer'],
+  invite: ['You are invited to the Shield Team', 'Coach Ty Cobb invited you to join the Shield Team, a group of Prayer Partners who pray for CoreFire. About once a week, you will receive a short prayer by email. Simply open it.\n\nTap the button below to see Prayer Shield. If you would rather not take part, tap Unsubscribe at the bottom of this email.', 'Open Prayer Shield'],
+};
+// Email boxes: a title and a message that start with the usual words, plus "See the email".
+const emailBoxes = (id, kind, intro) => `<div class="emailbox"><strong>${intro}</strong>
+  <p class="small muted" style="margin:2px 0 8px">These are your usual words. Change them or add to them when you want to. The red button and the Unsubscribe link are added automatically.</p>
+  <label for="${id}S">Email title</label><input id="${id}S" value="${esc(USUAL[kind][0])}">
+  <label for="${id}T">Email message</label><textarea id="${id}T" style="min-height:180px">${esc(USUAL[kind][1])}</textarea>
+  <button class="sec" type="button" id="${id}See" style="width:100%;margin-top:8px">See the email</button><div id="${id}Box"></div></div>`;
+const emailLook = (title, text, button) => `<div style="margin-top:10px;border-radius:14px;overflow:hidden;border:1px solid #ddd;background:#f4f1ee;padding:10px">
+  <div style="background:#141313;color:#fff;border-radius:12px 12px 0 0;padding:12px 16px;font-weight:bold;font-size:18px">CoreFire Prayer Shield</div>
+  <div style="background:#fff;color:#161515;border-radius:0 0 12px 12px;padding:18px 16px;text-align:center"><div style="font-size:20px;font-weight:bold;margin-bottom:10px">${esc(title)}</div>
+  <div style="text-align:left;font-size:17px;line-height:1.5;margin-bottom:16px">${esc(text).replace(/\n/g,'<br>')}</div>
+  <span style="display:inline-block;background:#c8202a;color:#fff;font-weight:bold;padding:12px 22px;border-radius:12px">${esc(button)}</span></div>
+  <div class="small" style="text-align:center;margin-top:8px;color:#5d5754">CoreFire Prayer Shield · The Shield Team · Unsubscribe</div></div>`;
+const wireEmail = (id, kind) => {
+  $('#' + id + 'See').onclick = () => { const box = $('#' + id + 'Box');
+    if (box.innerHTML){ box.innerHTML = ''; $('#' + id + 'See').textContent = 'See the email'; return; }
+    box.innerHTML = `<p class="small muted" style="margin:10px 0 0">Email subject: <strong>${esc($('#' + id + 'S').value.trim() || USUAL[kind][0])}</strong></p>` + emailLook($('#' + id + 'S').value.trim() || USUAL[kind][0], $('#' + id + 'T').value.trim() || USUAL[kind][1], USUAL[kind][2]);
+    $('#' + id + 'See').textContent = 'Hide the email'; };
+  return () => ({email_subject: $('#' + id + 'S').value.trim(), email_text: $('#' + id + 'T').value.trim()});
+};
+// "Send this prayer to one person": for a new person it is also their invitation.
+const TEXT_WORDS = 'Would you pray this with us? It is a prayer for CoreFire, and you can see part of the journey so far.';
+const personalForm = (prayerPick) => `${prayerPick || ''}
+  <label for="psName">First and last name</label><input id="psName" autocomplete="off">
+  <label for="psEmail">Email address <span class="small muted">(leave empty if you do not have it yet)</span></label><input id="psEmail" type="email" autocomplete="off">
+  <label for="psPhone">Phone number <span class="small muted">(optional, saved for later)</span></label><input id="psPhone" type="tel" autocomplete="off">
+  <p class="small muted" style="margin:4px 0 0">If this person is already a Prayer Partner, their saved details are used, and anything new you typed (like an email) is added to their record.</p>
+  <details style="margin-top:8px"><summary>▸ Teams for a new person (optional)</summary>
+    <label for="psLoc">Location team</label><select id="psLoc">${teamOpts('loc')}</select>
+    <label for="psEnt">Entertainment team</label><select id="psEnt">${teamOpts('ent')}</select>
+    <label for="psPart">Partner team</label><select id="psPart">${teamOpts('part')}</select>
+    <label for="psVoc">Vocations</label><select id="psVoc">${teamOpts('voc')}</select></details>
+  <p style="margin:14px 0 6px"><strong>How do you want to send it?</strong></p>
+  <div class="row" style="gap:8px"><button class="chip" type="button" data-how="text" aria-pressed="true">📱 Text from my phone</button><button class="chip" type="button" data-how="email" aria-pressed="false">✉ Email</button></div>
+  <div id="psText" style="margin-top:10px">
+    <label for="psTW">Text message</label><textarea id="psTW" style="min-height:90px">${esc(TEXT_WORDS)}</textarea>
+    <p class="small muted" style="margin:4px 0 0">Their personal link is added at the end. Use this on your phone: it opens your Messages app, ready to send.</p>
+    <button class="pri" id="psTGo" style="width:100%;margin-top:10px">Get the text ready</button></div>
+  <div id="psMail" class="hide">${emailBoxes('psE', 'personal', 'The email this person receives')}
+    <button class="pri" id="psGo" style="width:100%;margin-top:10px">Send this prayer by email</button></div>
+  <div id="psOut"></div>`;
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const wirePersonal = (getPrayer, after) => {
+  const mail = wireEmail('psE', 'personal');
+  document.querySelectorAll('[data-how]').forEach(c => c.onclick = () => {
+    document.querySelectorAll('[data-how]').forEach(x => x.setAttribute('aria-pressed', x === c));
+    $('#psText').classList.toggle('hide', c.dataset.how !== 'text'); $('#psMail').classList.toggle('hide', c.dataset.how !== 'email'); $('#psOut').innerHTML = ''; });
+  const base = () => ({prayer:getPrayer(), name:$('#psName').value, email:$('#psEmail').value, phone:$('#psPhone').value, practice: location.pathname.includes('/test/'), loc:$('#psLoc').value, ent:$('#psEnt').value, part:$('#psPart').value, voc:$('#psVoc').value});
+  const clear = () => { $('#psEmail').value = $('#psName').value = $('#psPhone').value = ''; if (after) after(); };
+  $('#psTGo').onclick = async () => {
+    $('#psTGo').disabled = true;
+    try { const r = await api('admin_personal_send', {...base(), via:'text'});
+      const words = ($('#psTW').value.trim() || TEXT_WORDS) + '\n' + r.link;
+      const phone = $('#psPhone').value.replace(/[^\d+]/g, '');
+      const sms = 'sms:' + phone + (IOS ? '&' : '?') + 'body=' + encodeURIComponent(words);
+      $('#psOut').innerHTML = `<div class="msg" style="margin-top:12px"><strong>Ready for ${esc(r.name)}.</strong> Tap the button to open Messages. ${phone ? 'Their number is filled in.' : 'In the “To:” line, start typing their name and pick them from your contacts.'} Then tap Send.</div>
+        <a class="pri big" href="${esc(sms)}" style="display:block;text-align:center;margin-top:10px;text-decoration:none;padding:14px">📱 Open Messages</a>
+        <button class="sec" id="psCopy" style="width:100%;margin-top:8px">Copy the text instead</button>`;
+      $('#psCopy').onclick = async () => { try { await navigator.clipboard.writeText(words); $('#psCopy').textContent = 'Copied. Paste it into a text.'; } catch(e){ $('#psCopy').textContent = 'Could not copy on this device'; } };
+      clear();
+    } catch(e){ fail($('#psOut'), e); }
+    $('#psTGo').disabled = false;
+  };
+  $('#psGo').onclick = async () => {
+    if (!$('#psGo').dataset.sure){ $('#psGo').dataset.sure = 1; $('#psGo').textContent = 'Tap again to email ' + ($('#psName').value.trim() || $('#psEmail').value.trim() || 'this person'); return; }
+    $('#psGo').disabled = true;
+    try { const r = await api('admin_personal_send', {...base(), via:'email', ...mail()});
+      $('#psOut').innerHTML = `<div class="msg" style="margin-top:12px">Emailed to ${esc(r.name)}. ${r.invite ? 'When they tap the button, they will read the prayer and join the Shield Team. If they have not opened it in a week, they receive one gentle reminder.' : 'They are already a Prayer Partner.'}</div>`;
+      clear();
+    } catch(e){ fail($('#psOut'), e); }
+    $('#psGo').disabled = false; delete $('#psGo').dataset.sure; $('#psGo').textContent = 'Send this prayer by email';
+  };
+};
+// Mentor Guide inside the reply page: what a Solid answer shows, questions to ask, and verses that fill in with one tap.
+const guideBox = qi => { const g = BQX.GUIDE[qi]; return `<details class="rankbox" style="margin-top:14px"><summary><strong>Mentor Guide for this question</strong></summary>
+  <p class="small" style="margin:8px 0 4px"><strong>A Solid answer shows:</strong> ${esc(g.solid)}</p>
+  <p class="small" style="margin:4px 0"><strong>Questions to ask next:</strong> ${esc(g.ask)}</p>
+  <p class="small" style="margin:8px 0 4px"><strong>Tap a verse to add it to your reply:</strong></p>
+  ${g.verses.map((v, i) => `<button type="button" class="sec" data-gv="${i}" style="width:100%;text-align:left;margin:4px 0;min-height:44px;font-size:15px"><strong>${esc(v[0])}</strong> ${esc(v[1].length > 90 ? v[1].slice(0, 88) + '…' : v[1])}</button>`).join('')}
+  <p class="small muted" style="margin:8px 0 0">Verses: EasyEnglish Bible. ${esc(BQX.EASY_CREDIT)}</p></details>`; };
+let guideQi = 0;
+const wireGuide = () => document.querySelectorAll('[data-gv]').forEach(b => b.onclick = () => {
+  const qi = BQX.BQ.indexOf($('.req').textContent); const v = BQX.GUIDE[qi >= 0 ? qi : guideQi].verses[Number(b.dataset.gv)];
+  $('#rRef').value = v[0]; $('#rVerse').value = v[1]; $('#rRef').closest('details').open = true; $('#rRef').scrollIntoView({block:'center'}); });
 const DEF_PROTECT = 'We ask for Your protection over this work, over the young people it will reach, and over everyone who serves. Guard us against the plans of the enemy, and let no scheme of darkness stand against what You are building.';
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 let token = store.get('ps_admin');
@@ -129,18 +222,43 @@ const allTeamOpts = () => GROUPS.map(([g,label]) => `<optgroup label="${label}">
 
 let cur = null, storyOrder = 'imp', listOrder = 'imp';
 const A = {
-  newPrayer(){
+  async newPrayer(forId){
+    const list = (await api('admin_prayers')).prayers;
     page(`<h2>New Prayer</h2>
-      <div class="three"><strong>Each prayer has three parts.</strong> Parts 1 and 2 start with your usual words, so you only need to change them when you want to. Part 3 is what Prayer Partners see in the list of prayer requests.</div>
+      <div class="three"><strong>Each prayer has three parts.</strong> Parts 1 and 2 start with your usual words, so you only need to change them when you want to. Part 3 becomes an entry in the story of this prayer request.</div>
+      <label for="nFor">Which prayer request is this prayer part of?</label>
+      <select id="nFor"><option value="">A new prayer request (give it a title)</option>${list.map(p => `<option value="${p.id}">${esc(PS.title(p))}</option>`).join('')}</select>
+      <div id="nNewBox"><label for="nTitle">Title of the new prayer request</label><input id="nTitle" placeholder="Example: A Home for CoreFire in Dallas">
+        <p class="small muted" style="margin:4px 0 0">Short, like a chapter title. Prayer Partners see it first, and in the list of prayer requests.</p></div>
+      <div id="nOldBox" class="hide">
+        <label for="nWhere">Where does part 3 go in the story?</label>
+        <select id="nWhere"><option value="">Start a new entry (the usual choice)</option></select>
+        <label for="nLabel">Label for that entry</label><select id="nLabel"></select></div>
       <label for="nT">1. Thanks to the Prayer Partners</label><textarea id="nT" style="min-height:110px">${esc(DEF_THANKS)}</textarea>
       <label for="nP">2. Protection against the dark side</label><textarea id="nP" style="min-height:110px">${esc(DEF_PROTECT)}</textarea>
       <label for="nR">3. The specific request</label><textarea id="nR" placeholder="Example: Give CoreFire favor with the Dallas city council next week."></textarea>
       <p class="small muted">Tip: tap the microphone on your phone’s keyboard to speak instead of typing.</p>
       <label for="nVerse">Bible verse (optional)</label><input id="nVerse">
+      ${emailBoxes('nE', 'prayer', 'The email that brings Prayer Partners to this prayer')}
       <label for="nWhen">When to send</label><select id="nWhen"><option value="now">Send now</option><option value="t7">Tomorrow at 7:00 a.m.</option><option value="pick">Pick a day and time</option></select>
       <input id="nPick" type="datetime-local" class="hide" style="margin-top:8px">
       <div class="row" style="margin-top:16px"><button class="sec" id="nPrev">Preview</button><button class="pri" id="nSend">Send</button></div><div id="nOut"></div>`);
     $('#nWhen').onchange = () => { $('#nPick').classList.toggle('hide', $('#nWhen').value !== 'pick'); if (!$('#nPick').value) $('#nPick').value = localInput(tomorrow7()); };
+    const mail = wireEmail('nE', 'prayer');
+    // An existing prayer request: part 3 becomes a new entry, or an update to an entry Coach Ty picks.
+    const setLabels = () => { const upd = !!$('#nWhere').value;
+      $('#nLabel').innerHTML = upd ? `<option value="">Keep the entry’s label</option><option value="progress">In Progress</option><option value="answered">Answered</option><option value="differently">Answered Differently</option>`
+        : `<option value="progress">In Progress (yellow)</option><option value="answered">Answered (green)</option><option value="differently">Answered Differently (red)</option><option value="same">No label</option>`; };
+    $('#nWhere').onchange = setLabels; setLabels();
+    $('#nFor').onchange = async () => {
+      const id = $('#nFor').value;
+      $('#nNewBox').classList.toggle('hide', !!id); $('#nOldBox').classList.toggle('hide', !id);
+      $('#nWhere').innerHTML = '<option value="">Start a new entry (the usual choice)</option>'; setLabels();
+      if (!id) return;
+      const r = await api('admin_prayer', {id:Number(id)}), p = PS.norm({...r.prayer, entries: r.entries});
+      $('#nWhere').innerHTML += PS.sortBy(p.entries, 'new').map(e => `<option value="${e.id}">Add an update to: ${esc(PS.fmtD(e.date, e.prec))}, ${esc(PS.short(e.what, 50))}</option>`).join('');
+    };
+    if (forId){ $('#nFor').value = String(forId); $('#nFor').onchange(); }
     const get = () => ({thanks:$('#nT').value.trim(), protection:$('#nP').value.trim(), request:$('#nR').value.trim(), verse:$('#nVerse').value.trim()});
     $('#nPrev').onclick = () => { const g = get(); $('#nOut').innerHTML = `<div class="card prayer rb"><div class="when">Preview: what Prayer Partners will see</div>${PS.prayerBody({...g, request: g.request || 'Your specific request will appear here.'})}</div>`; };
     $('#nSend').onclick = async () => {
@@ -149,9 +267,11 @@ const A = {
       const send_at = w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#nPick').value)).toISOString();
       if (!$('#nSend').dataset.sure){ $('#nSend').dataset.sure = 1; $('#nSend').textContent = w === 'now' ? 'Tap again to send to everyone' : 'Tap again to schedule'; return; }
       $('#nSend').disabled = true;
-      try { const r = await api('admin_post', {...g, send_at});
+      const forP = $('#nFor').value, lab = $('#nLabel').value;
+      const where = forP ? {prayer_id:Number(forP), add_to_entry: $('#nWhere').value ? Number($('#nWhere').value) : null, ...($('#nWhere').value ? (lab ? {entry_label:lab} : {}) : {entry_label: lab === 'same' ? '' : lab})} : {title:$('#nTitle').value.trim()};
+      try { const r = await api('admin_post', {...g, ...mail(), ...where, send_at});
         $('#nOut').innerHTML = r.scheduled ? `<div class="msg" style="margin-top:14px">Scheduled for ${esc(fmtT(r.scheduled))}. You can cancel it from Admin home until then.</div>`
-          : `<div class="msg" style="margin-top:14px">Sent. ${r.sent} Prayer Partners received it by email. It now appears in Prayer Requests, where you can add entries over time. Your summary arrives in about three hours.</div>`;
+          : `<div class="msg" style="margin-top:14px">Sent. ${r.sent} Prayer Partners received it by email. It is now the newest entry in the story of this prayer request. Your summary arrives in about three hours.</div>`;
       } catch(e){ fail($('#nOut'), e); $('#nSend').disabled = false; }
     };
   },
@@ -166,36 +286,38 @@ const A = {
     const ps = prayers.map(PS.norm);
     const people = new Set(ps.map(p => p.name)).size, entries = ps.reduce((n, p) => n + p.entries.length, 0);
     page(`<h2>My Prayers from Prayer Partners</h2><p class="muted">${ps.length} prayers from ${people} ${people === 1 ? 'person' : 'people'}, with ${entries} entries. Newest first.</p>
-      <ul class="pl">${ps.map(p => PS.plItem(p).replace('<span class="clamp2">', `<span class="small muted">${esc(p.name)}</span><span class="clamp2">`)).join('') || '<li class="muted" style="padding:12px 0">None yet.</li>'}</ul>`);
+      <ul class="pl">${ps.map(p => PS.plItem(p).replace('<span class="clamp2 ptl">', `<span class="small muted">${esc(p.name)}</span><span class="clamp2 ptl">`)).join('') || '<li class="muted" style="padding:12px 0">None yet.</li>'}</ul>`);
     document.querySelectorAll('#body .pl button').forEach(b => b.onclick = () => {
       const p = ps.find(x => x.id === Number(b.dataset.id));
-      page(`<p class="small muted" style="margin:0">${esc(p.name)} · ${esc(PS.fmt(p.date))}</p>${PS.fullHTML(p, 'old', false).replace(/<button class="sec" data-fb="1"[^>]*>↑ Back<\/button>/, '')}
+      page(`<p class="small muted" style="margin:0">${esc(p.name)} · ${esc(PS.fmt(p.date))}</p>${PS.fullHTML(p, 'old', {count:999}).replace(/<div class="chips"[\s\S]*?<\/div>/, '').replace(/<button class="sec" data-fb="1"[^>]*>↑ Back<\/button>/, '')}
         <button class="sec" id="mpB" style="width:100%;margin-top:16px">← All My Prayers</button>`, true);
+      PS.wireMore($('#body'));
       $('#mpB').onclick = () => A.myp();
     });
   },
   // ---------- Bible Questions: answers and comments from Prayer Partners
   async bq(){
     const {threads} = await api('admin_bq_list');
-    const waiting = t => t.last && t.last.who === 'youth';
-    threads.sort((x, y) => waiting(y) - waiting(x) || new Date(y.last?.at) - new Date(x.last?.at));
-    page(`<h2>Bible Question Answers</h2><p class="muted">${threads.filter(waiting).length} waiting for your reply. Answers and comments from Prayer Partners appear here.</p>
+    const label = t => ({comment:'Comment', thought:'New thought', question:'Question for the mentor'}[t.last?.kind] || (t.last?.who === 'mentor' ? 'Replied' : 'Answer'));
+    page(`<h2>Bible Question Answers</h2><p class="muted">${threads.filter(t => t.waiting).length} waiting for a reply, oldest first. Mentors see this same list on their page.</p>
       <ul class="bqin">${threads.map(t => `<li><button data-t="${t.id}">
-        <span class="l1">${waiting(t) ? '● ' : ''}<strong>${esc(t.name)}</strong> · Question ${t.qi+1} · ${t.last?.kind === 'comment' ? 'Comment' : (t.last?.who === 'mentor' ? 'You replied' : 'Answer')}</span>
+        <span class="l1">${t.waiting ? '● ' : ''}<strong>${esc(t.name)}</strong> · Question ${t.qi+1} · ${label(t)}${t.claimed_name ? ` · <em>${esc(t.claimed_name)} is answering</em>` : ''}</span>
         <span class="l2">${esc(t.last?.text || '')}</span><span>${BQX.bqPill(t.status)}</span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">Nothing yet.</li>'}</ul>`);
     document.querySelectorAll('#body [data-t]').forEach(b => b.onclick = () => A.bqThread(Number(b.dataset.t)));
   },
   async bqThread(id, msg){
     const {thread:t, posts} = await api('admin_bq_thread', {id});
     page(`<p class="small muted" style="margin:0">${esc(t.name)} · Question ${t.qi+1} of 12</p>
-      <p class="req">${esc(BQX.BQ[t.qi])}</p><p style="margin:4px 0 0">${BQX.bqPill(t.status)}</p>
+      <p class="req">${esc(BQX.BQ[t.qi])}</p><p style="margin:4px 0 0">${BQX.bqPill(t.status)}${t.solid_at ? ` <span class="small muted">since ${esc(PS.fmtS(t.solid_at))} (Solid stays Solid)</span>` : ''}${t.claimed_name ? ` <span class="small muted">· ${esc(t.claimed_name)} is answering</span>` : ''}</p>
       ${posts.map(p => BQX.postHTML(p, false, t.name)).join('')}
+      ${guideBox(t.qi)}
       ${msg ? `<div class="msg" style="margin-top:10px">${esc(msg)}</div>` : ''}
       <h3 style="margin-top:18px">Your reply</h3>
       <textarea id="rText" placeholder="Example: Good thinking. Please read this verse and tell me if it changes your answer."></textarea>
       <details style="margin-top:8px"><summary>▸ Add a Bible verse (optional)</summary>
         <label for="rRef">Verse</label><input id="rRef" placeholder="Example: Romans 3:23">
         <label for="rVerse">Words of the verse</label><textarea id="rVerse" style="min-height:80px"></textarea></details>
+      <label class="row" style="gap:8px;align-items:center;margin-top:10px;font-weight:400"><input type="checkbox" id="rAi" style="width:auto"> Written with AI help (shows “with AI help” on the reply)</label>
       <label for="rSt">Their button after your reply</label><select id="rSt">
         <option value="research">Research (red): read and answer again</option>
         <option value="respond">Respond: answer another question from you</option>
@@ -204,9 +326,10 @@ const A = {
       <div class="row" style="margin-top:14px"><button class="pri" id="rSend">Send reply</button><button class="sec" id="rBack">← All answers</button></div><div id="rOut"></div>`);
     if (posts.length && posts[posts.length-1].kind === 'comment') $('#rSt').value = 'same';
     $('#rBack').onclick = () => A.bq();
+    wireGuide();
     $('#rSend').onclick = async () => {
       $('#rSend').disabled = true;
-      try { await api('admin_bq_reply', {id, text:$('#rText').value, verse_ref:$('#rRef').value, verse_text:$('#rVerse').value, status:$('#rSt').value === 'same' ? '' : $('#rSt').value});
+      try { await api('admin_bq_reply', {id, text:$('#rText').value, verse_ref:$('#rRef').value, verse_text:$('#rVerse').value, ai_help:$('#rAi').checked, status:$('#rSt').value === 'same' ? '' : $('#rSt').value});
         A.bqThread(id, 'Sent. They will receive an email that you replied.');
       } catch(e){ fail($('#rOut'), e); $('#rSend').disabled = false; }
     };
@@ -215,13 +338,13 @@ const A = {
   async requests(){
     const {prayers} = await api('admin_prayers');
     if (!prayers.length) return page('<h2>Prayer Requests</h2><p>Your prayer requests appear here after the first prayer is sent.</p>');
-    prayers.forEach(p => { p.date = new Date(p.sent_at); p.entries = {length: p.entries}; });
+    prayers.forEach(p => { const n = p.entries; p.entries = []; PS.norm(p); p.entries = {length: n}; });
     const top = prayers.filter(p => p.top_spot).sort((a,b) => a.top_spot - b.top_spot);
-    page(`<h2>Prayer Requests</h2><p class="muted">Tap a request to choose its Top 5 spot, change its importance (1 to 10), add entries, or see how many prayed.</p>
+    page(`<h2>Prayer Requests</h2><p class="muted">Tap a prayer request to choose its Top 5 spot, change its importance (1 to 10), add entries and updates, or see how many prayed.</p>
       <div class="rankbox"><strong>Your Top 5</strong>
         <p class="small muted" style="margin:2px 0 8px">Listed first, in this order, when Prayer Partners open the app. Open a prayer request to give it a spot.</p>
         ${[1,2,3,4,5].map(n => { const t = top.find(x => x.top_spot === n);
-          return `<p style="margin:4px 0"><b>${n}.</b> ${t ? `<a href="#" data-top="${t.id}">${esc(PS.short(t.request, 60))}</a>` : '<span class="muted">Empty (filled by the newest request)</span>'}</p>`; }).join('')}</div>
+          return `<p style="margin:4px 0"><b>${n}.</b> ${t ? `<a href="#" data-top="${t.id}">${esc(PS.title(t))}</a>` : '<span class="muted">Empty (filled by the newest request)</span>'}</p>`; }).join('')}</div>
       ${PS.chips(listOrder, 'data-ao')}<ul class="pl">${PS.sortBy(prayers, listOrder).map(PS.plItem).join('')}</ul>`);
     document.querySelectorAll('#body .pl button').forEach(b => b.onclick = () => A.request(Number(b.dataset.id)));
     document.querySelectorAll('#body [data-ao]').forEach(b => b.onclick = () => { listOrder = b.dataset.ao; A.requests(); });
@@ -229,55 +352,70 @@ const A = {
   },
   async request(id){
     const r = await api('admin_prayer', {id});
+    if (!teams.length) await loadTeams();
     const p = PS.norm({...r.prayer, entries: r.entries}); cur = p;
-    page(`<p class="small muted" style="margin:0">Sent ${esc(PS.fmt(p.date))}</p>
-      <p class="req">${esc(p.request)}</p> ${PS.badgeS(p.status)}
+    page(`<p class="ptitle">${esc(PS.title(p))}</p><p class="small muted" style="margin:0">Newest prayer sent ${esc(PS.fmt(p.date))}</p>
+      <p class="req">${esc(p.request)}</p>${PS.reqExtra(p)}
+      <button class="pri" id="rqNew" style="width:100%;margin:6px 0 10px">✉ Send a new prayer in this story</button>
       <div class="prayedbox"><b>${r.prayed}</b> of ${r.total} Prayer Partners have prayed for this${r.sends.length > 1 ? ' since it was last sent' : ''} (${r.pct}%).
         ${r.sends.length > 1 ? `<div class="small" style="margin-top:6px">${r.sends.map(s => `${esc(PS.fmtS(s.sent_at))}: ${s.prayed} prayed`).join(' · ')}</div>` : ''}</div>
+      ${(() => { const t = r.totals; return `<div class="rankbox"><strong>Prayer totals</strong>
+        <p style="margin:6px 0 0">Prayed in all: <b>${t.all}</b> · Different people: <b>${t.people}</b>${r.sinceLast ? ` · Since the last entry: <b>${r.sinceLast}</b>` : ''}</p>
+        <p class="small" style="margin:6px 0 0">Sent to everyone: ${r.sends.length} time${r.sends.length === 1 ? '' : 's'}, ${t.group_prayed} prayed.</p>
+        <p class="small" style="margin:4px 0 0">Sent to one person at a time: ${t.p_sent} sent, ${t.p_prayed} prayed, ${t.p_joined} joined the Shield Team.</p>
+        ${t.list.length ? `<details style="margin-top:6px"><summary>▸ See each person</summary><table class="tbl"><tbody>${t.list.map(x => `<tr><td>${esc(x.name)}${x.invite ? ' <span class="small muted">(invited)</span>' : ''}<br><span class="small muted">Sent ${esc(PS.fmtS(x.sent_at))}${x.reminded_at ? ', reminded' : ''}</span></td><td>${x.opened_at ? '✓ Prayed ' + esc(PS.fmtS(x.opened_at)) + (x.joined_here ? '<br><span class="small">Joined</span>' : '') : '<span class="muted">Not yet</span>'}</td></tr>`).join('')}</tbody></table></details>` : ''}</div>`; })()}
+      <details class="againbox" id="psBox"><summary><strong>✉ Send this prayer to one person</strong></summary>
+        <p class="small muted" style="margin:6px 0 0">For someone new, this prayer is also their invitation: when they tap the button, they read it and join the Shield Team.</p>
+        ${personalForm('')}</details>
       <div class="againbox">
-        ${r.pending.length ? `<p class="small" style="margin:0">Scheduled to send again: ${esc(fmtT(r.pending[0].send_at))} <button class="sec" id="agCancel" style="min-height:40px;padding:4px 12px">Cancel</button></p>`
+        ${r.pending.length ? `<p class="small" style="margin:0">${r.pending[0].fresh ? 'New prayer scheduled' : 'Scheduled to send again'}: ${esc(fmtT(r.pending[0].send_at))} <button class="sec" id="agCancel" style="min-height:40px;padding:4px 12px">Cancel</button></p>`
         : `<select id="agWhen"><option value="now">Send this prayer again now</option><option value="t7">Send again tomorrow at 7:00 a.m.</option><option value="pick">Pick a day and time</option></select>
            <input id="agPick" type="datetime-local" class="hide" style="margin-top:8px">
+           <details style="margin-top:8px"><summary>▸ The email for this sending</summary>${emailBoxes('agE', 'again', 'The email that brings Prayer Partners back to this prayer')}</details>
            <button class="sec" id="agGo" style="width:100%;margin-top:8px">↻ Send this prayer again</button>`}
         <div id="agOut"></div></div>
       <div class="rankbox"><strong>Top 5 spot: ${r.prayer.top_spot ? r.prayer.top_spot : 'none'}</strong>
         <p class="small muted" style="margin:2px 0 8px">Your Top 5 are listed first when Prayer Partners open the app. If you pick a spot that is taken, the prayer there leaves the Top 5.</p>
         <div class="rk" style="grid-template-columns:repeat(6,1fr)">${[['0','None'],['1','1'],['2','2'],['3','3'],['4','4'],['5','5']].map(([v,t]) => `<button data-top="${v}" aria-pressed="${Number(v) === (r.prayer.top_spot || 0)}"${v === '0' ? ' style="font-size:15px"' : ''}>${t}</button>`).join('')}</div></div>
-      <div class="rankbox"><strong>Importance of this prayer request: ${p.imp} of 10</strong>
+      <div class="rankbox"><strong>Importance of this prayer request: ${PS.impN(p.imp)}${p.imp > 1 ? ' of 10' : ''}</strong>
         <p class="small muted" style="margin:2px 0 8px">Changes are saved with the date.</p>
-        <div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-pr="${n}" aria-pressed="${n === p.imp}">${n}</button>`).join('')}</div>
-        ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(x => `${x.imp} on ${esc(PS.fmtS(x.date))}`).join(', ')}, now ${p.imp}.</p>` : ''}
+        <div class="rk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button data-pr="${n}" aria-pressed="${n === p.imp}">${PS.impN(n)}</button>`).join('')}</div>
+        ${p.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${p.rankLog.map(x => `${PS.impN(x.imp)} on ${esc(PS.fmtS(x.date))}`).join(', ')}, now ${PS.impN(p.imp)}.</p>` : ''}
 </div>
       <details style="margin:10px 0"><summary>▸ Read the full prayer</summary><div class="prayer" style="border:0">${PS.prayerBody(p)}</div></details>
       <button class="sec" id="rqEdit" style="width:100%;margin-bottom:10px">✎ Edit this prayer request</button>
       <div id="storyBox">${PS.storyHTML(p, storyOrder, true)}</div>
       <button class="sec" id="rqBack" style="width:100%;margin-top:14px">← All prayer requests</button>`, true);
+    wirePersonal(() => id);
     document.querySelectorAll('#body [data-pr]').forEach(b => b.onclick = async () => { await api('admin_prayer_rank', {id, imp:b.dataset.pr}); A.request(id); });
     document.querySelectorAll('#body [data-top]').forEach(b => b.onclick = async () => { await api('admin_prayer_top', {id, spot:b.dataset.top}); A.request(id); });
     // Send the same prayer again: one prayer request, a new count for each sending.
     if ($('#agCancel')) $('#agCancel').onclick = async () => { await api('admin_resend_cancel', {id:r.pending[0].id}); A.request(id); };
     if ($('#agGo')){
+      const agMail = wireEmail('agE', 'again');
       $('#agWhen').onchange = () => { $('#agPick').classList.toggle('hide', $('#agWhen').value !== 'pick'); if (!$('#agPick').value) $('#agPick').value = localInput(tomorrow7()); };
       $('#agGo').onclick = async () => {
         const w = $('#agWhen').value;
         if (!$('#agGo').dataset.sure){ $('#agGo').dataset.sure = 1; $('#agGo').textContent = w === 'now' ? 'Tap again to send to everyone' : 'Tap again to schedule'; return; }
         $('#agGo').disabled = true;
-        try { const x = await api('admin_resend', {id, send_at: w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#agPick').value)).toISOString()});
+        try { const x = await api('admin_resend', {id, ...agMail(), send_at: w === 'now' ? null : (w === 't7' ? tomorrow7() : new Date($('#agPick').value)).toISOString()});
           A.request(id).then(() => { $('#agOut').innerHTML = `<div class="msg" style="margin-top:10px">${x.scheduled ? 'Scheduled for ' + esc(fmtT(x.scheduled)) + '.' : 'Sent again to ' + x.sent + ' Prayer Partners. It is back at the top of their prayers.'}</div>`; });
         } catch(e){ fail($('#agOut'), e); $('#agGo').disabled = false; }
       };
     }
     document.querySelectorAll('#storyBox [data-o]').forEach(b => b.onclick = () => { storyOrder = b.dataset.o; const y = window.scrollY; A.request(id).then(() => window.scrollTo(0, y)); });
-    document.querySelectorAll('#storyBox [data-e]').forEach(b => b.onclick = () => A.entry(Number(b.dataset.e)));
+    document.querySelectorAll('#storyBox [data-e]').forEach(b => b.onclick = () => A.full(Number(b.dataset.e)));
     document.querySelectorAll('#storyBox [data-all]').forEach(b => b.onclick = () => A.full(null));
     document.querySelectorAll('#storyBox [data-add]').forEach(b => b.onclick = () => A.addEntry());
     $('#rqBack').onclick = () => A.requests();
     $('#rqEdit').onclick = () => A.editPrayer();
+    $('#rqNew').onclick = () => A.newPrayer(id);
   },
   editPrayer(){
     const p = cur;
     page(`<h2>Edit this prayer request</h2>
       <p class="small muted">Emails already sent stay as they were. The app shows your new words.</p>
+      <label for="eTitle">Title</label><input id="eTitle" value="${esc(PS.title(p))}">
       <label for="eT">1. Thanks to the Prayer Partners</label><textarea id="eT" style="min-height:110px">${esc(p.thanks || '')}</textarea>
       <label for="eP">2. Protection against the dark side</label><textarea id="eP" style="min-height:110px">${esc(p.protection || '')}</textarea>
       <label for="eR">3. The specific request</label><textarea id="eR">${esc(p.request)}</textarea>
@@ -286,62 +424,69 @@ const A = {
     $('#eCancel').onclick = () => A.request(p.id);
     $('#eSave').onclick = async () => {
       $('#eSave').disabled = true;
-      try { await api('admin_prayer_edit', {id:p.id, thanks:$('#eT').value, protection:$('#eP').value, request:$('#eR').value, verse:$('#eV').value}); A.request(p.id); }
+      try { await api('admin_prayer_edit', {id:p.id, title:$('#eTitle').value, thanks:$('#eT').value, protection:$('#eP').value, request:$('#eR').value, verse:$('#eV').value}); A.request(p.id); }
       catch(e){ fail($('#eErr'), e); $('#eSave').disabled = false; }
     };
   },
-  entry(eid){
-    const p = cur, e = p.entries.find(x => x.id === eid);
-    page(PS.entryHTML(p, e, storyOrder, true) + `<button class="sec" id="eEdit" style="width:100%;margin-top:10px">✎ Edit this entry</button><button class="sec" id="eBack" style="width:100%;margin-top:10px">← Back to this prayer</button>`, true);
-    $('#eEdit').onclick = () => A.addEntry(e);
-    document.querySelectorAll('#body [data-go]').forEach(b => b.onclick = () => A.entry(Number(b.dataset.go)));
-    $('#body [data-full]').onclick = () => A.full(eid);
-    $('#eBack').onclick = () => A.request(p.id);
-    document.querySelectorAll('#body [data-r]').forEach(b => b.onclick = async () => {
-      await api('admin_entry_rank', {id:eid, imp:b.dataset.r});
-      const r = await api('admin_prayer', {id:p.id}); cur = PS.norm({...r.prayer, entries: r.entries}); A.entry(eid);
-    });
-  },
-  full(fromEid){
+  // The full list: order buttons on top; on each entry “Add an update” and “Edit or move.”
+  full(eid, count){
     const p = cur;
-    page(PS.fullHTML(p, storyOrder, true), true);
-    document.querySelectorAll('#body [data-fb]').forEach(b => b.onclick = () => fromEid ? A.entry(fromEid) : A.request(p.id));
-    PS.wireMore($('#body'));
+    page(`<button class="sec" data-fb="1" style="margin-bottom:10px">← Back to this prayer request</button>` + PS.fullHTML(p, storyOrder, {admin:true, tools:'admin', count: count || (eid ? PS.fullCount(p, storyOrder, eid) : 0)}), true);
+    const root = $('#body');
+    root.querySelectorAll('[data-fb]').forEach(b => b.onclick = () => A.request(p.id));
+    root.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { storyOrder = b.dataset.fo; A.full(null); });
+    root.querySelectorAll('[data-fmore]').forEach(b => b.onclick = () => { const y = window.scrollY; A.full(null, Number(b.dataset.fmore)); window.scrollTo(0, y); });
+    root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => A.addEntry());
+    root.querySelectorAll('[data-uadd]').forEach(b => b.onclick = () => A.upd(Number(b.dataset.uadd)));
+    root.querySelectorAll('[data-eedit]').forEach(b => b.onclick = () => A.addEntry(p.entries.find(e => e.id === Number(b.dataset.eedit))));
+    root.querySelectorAll('[data-uedit]').forEach(b => b.onclick = () => { const f = PS.findUpdate(p, Number(b.dataset.uedit)); A.upd(f.e.id, f.u); });
+    PS.wireMore(root);
+    if (eid) PS.goTo(eid);
   },
-  addEntry(e){   // with an entry: edit it; without: add a new one
-    const p = cur, today = localInput(new Date()).slice(0,10);
-    page(`<h2>${e ? 'Edit this entry' : 'Add an entry'}</h2><p class="req" style="font-size:18px">${esc(p.request)}</p>
-      <label for="aDate">When did this happen?</label><input id="aDate" type="date" value="${e ? esc(String(e.happened_on).slice(0,10)) : today}" max="${today}">
-      <label for="aWhat">What happened?</label><textarea id="aWhat" placeholder="Example: We met with the school board today.">${e ? esc(e.what) : ''}</textarea>
-      ${e ? '' : `<label>How important is this moment? (1 to 10)</label><div class="rk" id="aRk">${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-r="${n}" aria-pressed="${n === 5}">${n}</button>`).join('')}</div>
-      <p class="small muted" style="margin:4px 0 0">You can change this later, as its importance becomes clearer.</p>`}
-      <label for="aKind">Kind of moment</label><select id="aKind"><option value="hard">🛡️ A hard moment</option><option value="good">🔥 Good news</option><option value="note" selected>📌 Update</option></select>
-      <label for="aSt">Prayer label after this entry</label><select id="aSt"><option value="same">Keep the same (${p.status ? PS.STATUS[p.status] : 'no label'})</option><option value="answered">Answered (green)</option><option value="differently">Answered Differently (red)</option><option value="progress">In Progress (yellow)</option><option value="">No label</option></select>
-      <label for="aShare">Who can see this entry?</label><select id="aShare"><option value="0">Only me</option><option value="1" selected>Prayer Partners and me</option></select>
-      <details style="margin-top:14px"><summary>▸ More details (optional)</summary>
-        <label for="aWho">Who was involved?</label><input id="aWho">
-        <label for="aWhere">Where?</label><input id="aWhere">
-        <label for="aVal">CoreFire value</label><select id="aVal"><option value="">None</option>${PS.VALUES.map(v => `<option>${v}</option>`).join('')}</select>
-      </details>
-      <div class="row" style="margin-top:18px"><button class="pri" id="aSave">${e ? 'Save changes' : 'Save this entry'}</button><button class="sec" id="aCancel">Cancel</button></div><div id="aErr"></div>
-      ${e ? '<button class="sec" id="aDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this entry</button>' : ''}`, true);
-    if (e){
-      $('#aKind').value = e.kind; $('#aSt').value = e.status ?? 'same'; $('#aShare').value = e.share ? '1' : '0';
-      $('#aWho').value = e.who || ''; $('#aWhere').value = e.where || ''; $('#aVal').value = e.value || '';
-      $('#aDel').onclick = async () => {
-        if (!$('#aDel').dataset.sure){ $('#aDel').dataset.sure = 1; $('#aDel').textContent = 'Tap again to delete this entry'; return; }
-        try { await api('admin_entry_delete', {id:e.id}); A.request(p.id); } catch(x){ fail($('#aErr'), x); }
-      };
-    }
-    let imp = 5;
-    document.querySelectorAll('#aRk button').forEach(b => b.onclick = () => { imp = Number(b.dataset.r); document.querySelectorAll('#aRk button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
-    $('#aCancel').onclick = () => e ? A.entry(e.id) : A.request(p.id);
-    $('#aSave').onclick = async () => {
-      $('#aSave').disabled = true;
-      try { await api(e ? 'admin_entry_edit' : 'admin_entry_add', {id:e?.id, prayer:p.id, happened_on:$('#aDate').value, what:$('#aWhat').value, imp, kind:$('#aKind').value, status:$('#aSt').value,
-              share:$('#aShare').value === '1', who:$('#aWho').value, place:$('#aWhere').value, value:$('#aVal').value});
-        A.request(p.id);
-      } catch(e){ fail($('#aErr'), e); $('#aSave').disabled = false; }
+  async reload(){ const r = await api('admin_prayer', {id:cur.id}); cur = PS.norm({...r.prayer, entries: r.entries}); return cur; },
+  async addEntry(e){   // with an entry: edit it (and its importance, or move it); without: add a new one
+    const p = cur;
+    const others = e ? (await api('admin_prayers')).prayers.filter(x => x.id !== p.id) : [];
+    page((e ? `<div class="rankbox" style="margin-bottom:14px"><strong>${PS.impLabel(e.imp)}</strong>
+        <p class="small muted" style="margin:2px 0 8px">Tap a number to change it. Changes are saved with the date.</p>${PS.rankRow(e.imp, 'data-er')}
+        ${e.rankLog.length ? `<p class="small muted" style="margin:6px 0 0">Importance history: ${e.rankLog.map(r => `${PS.impN(r.imp)} on ${esc(PS.fmtS(r.date))}`).join(', ')}, now ${PS.impN(e.imp)}.</p>` : ''}</div>` : '')
+      + PS.entryForm(PS.title(p), e, true)
+      + (e && others.length ? `<div class="rankbox" style="margin-top:22px"><strong>Move this entry</strong>
+        <p class="small muted" style="margin:2px 0 8px">Moves it, with its updates, into the story of another prayer request.</p>
+        <select id="mvTo">${others.map(x => `<option value="${x.id}">${esc(PS.title(x))}</option>`).join('')}</select>
+        <button class="sec" id="mvGo" style="width:100%;margin-top:8px">Move this entry</button></div>` : '')
+      + (e ? '<button class="sec" id="fDel" style="width:100%;margin-top:22px;color:var(--red)">Delete this entry</button>' : ''), true);
+    const back = () => e ? A.full(e.id) : A.request(p.id);
+    const read = PS.wireEntryForm(e);
+    document.querySelectorAll('#body [data-er]').forEach(b => b.onclick = async () => { await api('admin_entry_rank', {id:e.id, imp:b.dataset.er}); await A.reload(); A.addEntry(cur.entries.find(x => x.id === e.id)); });
+    if ($('#mvGo')) $('#mvGo').onclick = async () => {
+      if (!$('#mvGo').dataset.sure){ $('#mvGo').dataset.sure = 1; $('#mvGo').textContent = 'Tap again to move it'; return; }
+      try { await api('admin_entry_move', {id:e.id, prayer:Number($('#mvTo').value)}); A.request(Number($('#mvTo').value)); } catch(x){ fail($('#fErr'), x); }
+    };
+    if (e) $('#fDel').onclick = async () => {
+      if (!$('#fDel').dataset.sure){ $('#fDel').dataset.sure = 1; $('#fDel').textContent = 'Tap again to delete this entry and its updates'; return; }
+      try { await api('admin_entry_delete', {id:e.id}); A.request(p.id); } catch(x){ fail($('#fErr'), x); }
+    };
+    $('#fCancel').onclick = back;
+    $('#fSave').onclick = async () => {
+      $('#fSave').disabled = true;
+      try { const r = await api(e ? 'admin_entry_edit' : 'admin_entry_add', {id:e?.id, prayer:p.id, ...read()}); await A.reload(); A.full(e ? e.id : r.id); }
+      catch(x){ fail($('#fErr'), x); $('#fSave').disabled = false; }
+    };
+  },
+  upd(eid, u){   // with an update: edit it; without: add a new one
+    const p = cur, e = p.entries.find(x => x.id === eid);
+    page(PS.updateForm(e, u), true);
+    const read = PS.wireUpdateForm();
+    $('#uCancel').onclick = () => A.full(eid);
+    if (u) $('#uDel').onclick = async () => {
+      if (!$('#uDel').dataset.sure){ $('#uDel').dataset.sure = 1; $('#uDel').textContent = 'Tap again to delete this update'; return; }
+      try { await api('admin_update_delete', {id:u.id}); await A.reload(); A.full(eid); } catch(x){ fail($('#uErr'), x); }
+    };
+    $('#uSave').onclick = async () => {
+      $('#uSave').disabled = true;
+      try { await api(u ? 'admin_update_edit' : 'admin_update_add', {id:u?.id, entry:eid, ...read()}); await A.reload(); A.full(eid); }
+      catch(x){ fail($('#uErr'), x); $('#uSave').disabled = false; }
     };
   },
   async reports(pid){
@@ -389,28 +534,75 @@ const A = {
   },
   async invite(){
     await loadTeams();
+    const pick = (await api('admin_prayers')).prayers.slice().sort((x, y) => (x.top_spot || 9) - (y.top_spot || 9) || new Date(y.sent_at) - new Date(x.sent_at));
     page(`<h2>Invite Links and QR Codes</h2><p class="muted">Text a team’s link to anyone, or show its QR code at an event. People who join from a team’s link are placed on that team automatically.</p>
       <label for="iT">Team</label><select id="iT"><option value="">General link (no team picked)</option>${GROUPS.map(([g,l]) => `<optgroup label="${l}">${teams.filter(t => t.grp === g && t.slug !== 'other').map(t => `<option value="${esc(t.slug)}">${esc(t.name)}</option>`).join('')}</optgroup>`).join('')}</select>
       <div class="card" style="text-align:center"><div id="iLink" style="font-weight:700;word-break:break-all"></div><div id="qrBox"></div><button class="pri" id="iCopy">Copy link</button><p id="iMsg" class="small"></p></div>
-      <h3>Or add someone yourself</h3><p class="small muted">They receive an invitation email with their personal link.</p>
-      <label for="aName">First and last name</label><input id="aName"><label for="aEmail">Email address</label><input id="aEmail" type="email">
-      <label for="aLoc">Location team</label><select id="aLoc">${teamOpts('loc')}</select>
-      <label for="aEnt">Gospel Entertainment team</label><select id="aEnt">${teamOpts('ent')}</select>
-      <label for="aPart">Partner team</label><select id="aPart">${teamOpts('part')}</select>
-      <button class="sec" id="aSend" style="margin-top:14px">Send invite email</button><div id="aOut"></div>`);
+      <h3>Invite someone with a prayer</h3><p class="small muted">Send one prayer to one person. When they tap the button, they read the prayer and join the Shield Team. Your Top 5 are listed first.</p>
+      ${personalForm(`<label for="psPr">Prayer to send</label><select id="psPr">${pick.map(p => `<option value="${p.id}">${p.top_spot ? 'Top ' + p.top_spot + ': ' : ''}${esc(p.request.length > 70 ? p.request.slice(0, 68) + '…' : p.request)}</option>`).join('')}</select>`)}`);
     const draw = () => { const url = site + '/' + ($('#iT').value ? '?team=' + $('#iT').value : ''); $('#iLink').textContent = url;
       try { const q = qrcode(0,'M'); q.addData(url); q.make(); $('#qrBox').innerHTML = q.createSvgTag({cellSize:6, margin:2}); } catch(e){ $('#qrBox').textContent = ''; } };
     $('#iT').onchange = draw; draw();
     $('#iCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#iLink').textContent); $('#iMsg').textContent = 'Copied. Paste it into a text message or email.'; } catch(e){ $('#iMsg').textContent = 'Press and hold the link above to copy it.'; } };
-    $('#aSend').onclick = async () => { try { await api('admin_add_member', {name:$('#aName').value, email:$('#aEmail').value, loc:$('#aLoc').value, ent:$('#aEnt').value, part:$('#aPart').value}); $('#aOut').innerHTML = `<div class="msg" style="margin-top:14px">Invitation sent to ${esc($('#aEmail').value)}.</div>`; $('#aName').value = $('#aEmail').value = ''; } catch(e){ fail($('#aOut'), e); } };
+    if (pick.length) wirePersonal(() => $('#psPr').value); else $('#psGo').disabled = true;
   },
   async members(){
-    const r = await api('admin_members');
-    page(`<h2>Members (${r.members.length})</h2><label for="mq">Search</label><input id="mq" placeholder="Type a name or email"><div id="mlist"></div>`);
+    const [r, iv] = await Promise.all([api('admin_members'), api('admin_invites')]);
+    const G = [['joined','Joined'],['waiting','Not yet'],['problem','Email problem'],['no','Said no']];
+    const n = k => iv.people.filter(x => x.status === k).length;
+    page(`<h2>Members (${r.members.length})</h2>
+      ${iv.people.length ? `<div class="rankbox"><strong>Invitations with a prayer</strong>
+        <p style="margin:6px 0 8px">Sent to <b>${iv.people.length}</b> ${iv.people.length === 1 ? 'person' : 'people'}: ${G.map(([k,l]) => `${l} <b>${n(k)}</b>`).join(' · ')}</p>
+        <div class="row" style="flex-wrap:wrap;gap:6px">${G.map(([k,l]) => `<button class="sec" data-ig="${k}" style="min-height:40px;padding:4px 12px">${l} (${n(k)})</button>`).join('')}</div>
+        <div id="igList"></div></div>` : ''}
+      <button class="chip" id="mNoEmail" aria-pressed="false" style="margin:8px 0 4px">No email yet (${r.members.filter(m => !m.email).length})</button>
+      <label for="mq">Search</label><input id="mq" placeholder="Type a name or email"><div id="mlist"></div>`);
     const draw = () => { const q = $('#mq').value.toLowerCase();
-      $('#mlist').innerHTML = `<table class="tbl"><thead><tr><th>Name</th><th>Teams</th><th>Last ${r.of}</th><th></th></tr></thead><tbody>${r.members.filter(m => (m.name + ' ' + m.email).toLowerCase().includes(q)).map(m => `<tr><td>${esc(m.name)}<br><span class="small muted">${esc(m.email)}</span></td><td class="small">${[m.loc,m.ent,m.part].filter(Boolean).map(esc).join('<br>') || 'No team'}</td><td class="small">${m.last10}</td><td><button class="sec" data-rm="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px">Remove</button></td></tr>`).join('')}</tbody></table>`;
+      const only = $('#mNoEmail').getAttribute('aria-pressed') === 'true';
+      $('#mlist').innerHTML = `<table class="tbl"><thead><tr><th>Name</th><th>Teams</th><th>Last ${r.of}</th><th></th></tr></thead><tbody>${r.members.filter(m => (!only || !m.email) && (m.name + ' ' + (m.email || '') + ' ' + m.phone).toLowerCase().includes(q)).map(m => `<tr><td>${esc(m.name)}<br><span class="small ${m.email ? 'muted' : ''}">${m.email ? esc(m.email) : '<b>No email yet</b>'}</span>${m.phone ? `<br><span class="small muted">${esc(m.phone)}</span>` : ''}</td><td class="small">${[m.loc,m.ent,m.part,m.voc].filter(Boolean).map(esc).join('<br>') || 'No team'}</td><td class="small">${m.last10}</td><td><button class="sec" data-ed="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px;margin-bottom:6px">Edit</button><br><button class="sec" data-rm="${m.id}" style="min-height:40px;padding:4px 10px;font-size:16px">Remove</button></td></tr>`).join('')}</tbody></table>`;
+      document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => A.editPerson(r.members.find(m => m.id === b.dataset.ed)));
       document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Tap again'; return; } await api('admin_remove', {id:b.dataset.rm}); A.members(); }); };
-    $('#mq').oninput = draw; draw();
+    $('#mq').oninput = draw;
+    $('#mNoEmail').onclick = () => { $('#mNoEmail').setAttribute('aria-pressed', $('#mNoEmail').getAttribute('aria-pressed') !== 'true'); draw(); };
+    draw();
+    const help = {joined:'They tapped the prayer and are now Prayer Partners.', waiting:'They have not opened their prayer yet. One gentle reminder goes out a week after the first prayer.', problem:'The email did not arrive (often a typo or a closed mailbox). Check the address, then send again.', no:'They asked not to receive emails, or left the Shield Team. Prayer Shield will not email them.'};
+    document.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => { const k = b.dataset.ig, list = iv.people.filter(x => x.status === k);
+      $('#igList').innerHTML = `<p class="small muted" style="margin:10px 0 4px">${help[k]}</p>` + (list.length ? `<table class="tbl"><tbody>${list.map(x => `<tr><td>${esc(x.name)}<br><span class="small muted">${esc(x.email)}</span></td><td class="small">Sent ${esc(PS.fmtS(x.first_sent))}${x.times > 1 ? ` (${x.times} prayers)` : ''}${x.reminded_at ? '<br>Reminded' : ''}${x.joined_at ? '<br>Joined ' + esc(PS.fmtS(x.joined_at)) : ''}${x.problem ? '<br>' + esc(x.problem) : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No one here.</p>'); });
+  },
+  async mentors(){
+    const {mentors} = await api('admin_mentors');
+    const base = location.origin + location.pathname.replace(/admin\.html$/, '') + 'mentor.html?m=';
+    page(`<h2>Mentors</h2><p class="muted">Each mentor gets a personal link (no password). On their page they see the Bible Question answers waiting for a reply, with the Mentor Guide. You can see each conversation in Bible Question Answers.</p>
+      ${mentors.map(m => `<div class="rankbox"><strong>${esc(m.name)}</strong> <span class="small muted">${m.replies} replies</span>
+        <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px"><a class="pri" style="text-decoration:none;padding:10px 14px" href="sms:${esc((m.phone||'').replace(/[^\d+]/g,''))}${IOS ? '&' : '?'}body=${encodeURIComponent('Thank you for mentoring with CoreFire! Here is your mentor page: ' + base + m.key)}">📱 Text their link</a>
+        <button class="sec" data-mc="${m.key}">Copy link</button><button class="sec" data-mr="${m.id}">Remove</button></div></div>`).join('') || '<p class="muted">No mentors yet.</p>'}
+      <h3 style="margin-top:20px">Add a mentor</h3>
+      <label for="mName">First and last name</label><input id="mName">
+      <label for="mPhone">Phone number (optional)</label><input id="mPhone" type="tel">
+      <label for="mEmail">Email (optional)</label><input id="mEmail" type="email">
+      <button class="pri" id="mAdd" style="width:100%;margin-top:10px">Add mentor</button><div id="mOut"></div>`);
+    $('#mAdd').onclick = async () => { try { await api('admin_mentor_add', {name:$('#mName').value, phone:$('#mPhone').value, email:$('#mEmail').value}); A.mentors(); } catch(e){ fail($('#mOut'), e); } };
+    document.querySelectorAll('[data-mc]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(base + b.dataset.mc); b.textContent = 'Copied'; } catch(e){ b.textContent = 'Could not copy'; } });
+    document.querySelectorAll('[data-mr]').forEach(b => b.onclick = async () => { if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Tap again to remove'; return; } await api('admin_mentor_remove', {id:b.dataset.mr}); A.mentors(); });
+  },
+  async editPerson(m){
+    await loadTeams();
+    const opts = (grp, sel) => teamOpts(grp).replace(`value="${sel}"`, `value="${sel}" selected`);
+    page(`<h2>Edit ${esc(m.name)}</h2>
+      <p class="small muted">Their personal link stays the same, so they do not need to do anything. If you add an email, their next prayers arrive by email.</p>
+      <label for="eName">First and last name</label><input id="eName" value="${esc(m.name)}">
+      <label for="eEmail">Email address</label><input id="eEmail" type="email" value="${esc(m.email || '')}">
+      <label for="ePhone">Phone number (optional, saved for later)</label><input id="ePhone" type="tel" value="${esc(m.phone || '')}">
+      <label for="eLoc">Location team</label><select id="eLoc">${opts('loc', m.loc_team)}</select>
+      <label for="eEnt">Entertainment team</label><select id="eEnt">${opts('ent', m.ent_team)}</select>
+      <label for="ePart">Partner team</label><select id="ePart">${opts('part', m.part_team)}</select>
+      <label for="eVoc">Vocations</label><select id="eVoc">${opts('voc', m.voc_team)}</select>
+      <label class="row" style="gap:8px;align-items:center;margin-top:14px;font-weight:400"><input type="checkbox" id="ePok" style="width:auto" ${m.parent_ok_at ? 'checked' : ''}> Parent’s OK received (for anyone under 18)${m.parent_ok_at ? ` <span class="small muted">· ${esc(PS.fmtS(m.parent_ok_at))}</span>` : ''}</label>
+      <label for="ePokN">Note (optional)</label><input id="ePokN" value="${esc(m.parent_ok_note || '')}" placeholder="Example: Mom texted OK">
+      <button class="pri" id="eSave" style="width:100%;margin-top:12px">Save</button>
+      <button class="sec" id="eBack" style="width:100%;margin-top:8px">Back to Members</button><div id="eOut"></div>`);
+    $('#eBack').onclick = () => A.members();
+    $('#eSave').onclick = async () => { try { await api('admin_member_edit', {id:m.id, name:$('#eName').value, email:$('#eEmail').value, phone:$('#ePhone').value, loc:$('#eLoc').value, ent:$('#eEnt').value, part:$('#ePart').value, voc:$('#eVoc').value, parent_ok:$('#ePok').checked, parent_ok_note:$('#ePokN').value}); A.members(); } catch(e){ fail($('#eOut'), e); } };
   },
   async teams(){
     await loadTeams();
@@ -430,5 +622,6 @@ document.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => { try
 if (token) home(); else showPin();
 }
 </script>
+<script src="update.js"></script>
 </body>
 </html>
