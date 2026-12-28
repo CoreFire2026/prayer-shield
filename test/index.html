@@ -117,7 +117,8 @@ let storyOrder = 'imp', listOrder = 'top';   // each box keeps its own choice; t
 let backTo = null;                           // where the top Back button goes
 // When the questions were opened from the button in a prayer entry, Back returns to that entry.
 let bqReturn = null;
-const bqBackLabel = () => { $('#backBtn').textContent = bqReturn ? '← Back to the prayer' : '← Back'; };
+let bqReturnText = '← Back to the prayer';
+const bqBackLabel = () => { $('#backBtn').textContent = bqReturn ? bqReturnText : '← Back'; };
 
 // ---------- counting a prayer: only when a real person has it on screen
 function recordOpen(p){
@@ -187,7 +188,7 @@ function fullList(eid, count){
   root.querySelectorAll('[data-fb]').forEach(b => b.onclick = () => { const f = backTo; backTo = null; f(); });
   root.querySelectorAll('[data-fo]').forEach(b => b.onclick = () => { storyOrder = b.dataset.fo; fullList(null); });
   root.querySelectorAll('[data-fmore]').forEach(b => b.onclick = () => { const y = window.scrollY; fullList(null, Number(b.dataset.fmore)); window.scrollTo(0, y); });
-  root.querySelectorAll('[data-gobq]').forEach(b => b.onclick = () => { const e = Number(b.dataset.gobq); bqReturn = () => fullList(e); bqList(); });
+  root.querySelectorAll('[data-gobq]').forEach(b => b.onclick = () => { const e = Number(b.dataset.gobq); bqReturn = () => fullList(e); bqReturnText = '← Back to the prayer'; bqList(); });
   PS.wireMore(root);
   if (eid) PS.goTo(eid);
 }
@@ -393,9 +394,11 @@ const PLUS_ICO = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect 
 const teamSelect = (grp, sel) => '<option value="">None</option>' + data.teams.filter(t => t.grp === grp).map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
 const PAGES = {
   bible: () => `<h2>Bible Questions and Crew Challenges</h2>
-    <p>Crew Challenges are friendly competitions where teams of young people, called crews, work toward goals together. A sponsor provides the prize. A business, a church, a family, or an individual can fund a Crew Challenge, and the sponsor chooses what the young people will work on from an approved list, such as reading time, homework, Engineering League assignments, and discussion questions.</p>
-    <p>One of those choices is a series of online discussions based on twelve Biblical questions. For example, a church that supports missionaries in a developing country can sponsor a Crew Challenge there. Local leaders guide the crews, and each young person’s answers stay private, seen only by the leaders who work with them. Back home, the church sees the totals: how many young people took part, and how many of the twelve questions they learned to answer.</p>
-    <p>Before any of this reaches young people, the questions need to be tested by people who care about getting them right. That is you. Please pray for this part of CoreFire, and watch for your invitation to try the questions yourself.</p>`,
+    <p><strong>How can CoreFire train young people around the world? Buildings can hold only so many. The answer is Crew Challenges.</strong></p>
+    <p>Crew Challenges are friendly online competitions where teams of young people, called crews, work toward goals together. Because they happen online, a crew can take part from almost anywhere in the world. A sponsor provides the prize. A business, a church, a family, or an individual can fund a Crew Challenge, and the sponsor chooses what the young people will work on from an approved list, such as reading time, homework, Engineering League assignments, and discussion questions.</p>
+    <p>One of those choices is a series of online discussions based on the 12 Bible Questions. For example, a church that supports missionaries in a developing country can sponsor a Crew Challenge there. Local leaders guide the crews, and each young person’s answers stay private, seen only by the leaders who work with them. Back home, the church sees the totals: how many young people took part, and how many of the twelve questions they learned to answer.</p>
+    <p>Before young people begin answering them, the questions need to be tested by people who care about getting them right. That is you. Please pray for this part of CoreFire, and try the questions yourself.</p>
+    <button class="pri" id="bibleBq" style="width:100%">Open the 12 Questions</button>`,
   home: () => {
     const tab = /Android/i.test(navigator.userAgent) ? 'android' : 'iphone';
     return `<h2>Add Prayer Shield to your home screen</h2>
@@ -441,6 +444,7 @@ const PLAN_LINKS = {"1":[[7.8,93.96,8.48,2.02,"https://vo-zone.org/donations/don
 function memberPage(k){
   backTo = null; showPage(PAGES[k](), false);
   $('#planFab').classList.toggle('hide', k !== 'plan');
+  if (k === 'bible') $('#bibleBq').onclick = () => { bqReturn = () => memberPage('bible'); bqReturnText = '← Back'; bqList(); };
   if (k === 'plan') $('#planBack2').onclick = () => $('#backBtn').click();
   if (k === 'feedback') $('#fbSend').onclick = async () => {
     $('#fbSend').disabled = true;
