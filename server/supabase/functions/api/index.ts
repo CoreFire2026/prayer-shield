@@ -84,7 +84,7 @@ const USUAL = {
   reminderSubject: "A prayer is still waiting for you",
   reminderText: "Last week, Coach Ty sent you a prayer for CoreFire. It is still waiting for you, along with part of the journey so far.\n\nTap the button to read it.",
   inviteSubject: "You are invited to the Shield Team",
-  inviteText: "Coach Ty Cobb invited you to join the Shield Team, a group of Prayer Partners who pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.\n\nTap the button below to see Prayer Shield. If you would rather not take part, tap Unsubscribe at the bottom of this email.",
+  inviteText: "Coach Ty Cobb invited you to join the Shield Team, a group of Prayer Partners who pray for CoreFire. About once a week, you will receive a short prayer by email. Simply open it.\n\nTap the button below to see Prayer Shield. If you would rather not take part, tap Unsubscribe at the bottom of this email.",
 };
 const firstName = (n: string) => n.split(/\s+/)[0].replace(/[<>{}]/g, "");
 
@@ -92,7 +92,7 @@ async function emailLink(m: { key: string; name: string; email: string }, welcom
   const html = emailHtml({
     heading: welcome ? "Welcome to the Shield Team" : "Your Prayer Shield link",
     text: welcome
-      ? "Thank you for agreeing to pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.<br><br>This button is your personal link to Prayer Shield. Keep this email in case you ever need it on a new phone."
+      ? "Thank you for agreeing to pray for CoreFire. About once a week, you will receive a short prayer by email. Simply open it.<br><br>This button is your personal link to Prayer Shield. Keep this email in case you ever need it on a new phone."
       : "Here is your personal link to Prayer Shield. Tap the button on the phone or computer where you would like to read the prayers.",
     button: "Open Prayer Shield",
     link: "{{ params.link }}",
@@ -364,7 +364,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-26 my prayers move" }; },
+  async ping() { return { ok: true, version: "2026-12-28 once a week" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();

@@ -28,7 +28,7 @@
   <section id="join" class="hide">
     <form class="card" id="joinForm">
       <p class="small muted hide" id="joinFrom"></p>
-      <p>Thank you for agreeing to pray for CoreFire. A few times a week, you will receive a short prayer by email. Simply open it.</p>
+      <p>Thank you for agreeing to pray for CoreFire. About once a week, you will receive a short prayer by email. Simply open it.</p>
       <label for="jName">First and last name</label><input id="jName" autocomplete="name" required>
       <label for="jEmail">Email address</label><input id="jEmail" type="email" autocomplete="email" required>
       <p class="muted" style="margin:18px 0 0">Choose any teams you would like to pray with. Each one is optional.</p>
@@ -543,7 +543,7 @@ async function load(){
     current = data.prayers.find(p => p.id === wantPrayer) || data.prayers[0] || null;
     showOnly('member'); renderMember();
     if (welcomeName){ const w = document.createElement('div'); w.className = 'msg'; w.style.margin = '0 0 12px';
-      w.innerHTML = `<strong>Welcome to the Shield Team, ${esc(welcomeName)}!</strong> Thank you for praying. A few times a week, you will receive a short prayer by email.`;
+      w.innerHTML = `<strong>Welcome to the Shield Team, ${esc(welcomeName)}!</strong> Thank you for praying. About once a week, you will receive a short prayer by email.`;
       $('#member').prepend(w); welcomeName = ''; }
     if (wantLeave){ memberPage('settings'); askLeave($('#leaveBox')); }
     else if (wantBq >= 1 && wantBq <= 12) bqView(wantBq - 1);
