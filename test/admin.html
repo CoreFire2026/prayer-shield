@@ -76,7 +76,7 @@
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const GROUPS = [['loc','Location teams'],['ent','Entertainment teams'],['part','Partner teams'],['voc','Vocations']];
+const GROUPS = [['loc','Location teams'],['ent','Project teams'],['part','Partner teams'],['voc','Vocations']];
 // Parts 1 and 2 of each new prayer start with these words. Coach Ty can change them for any prayer.
 const DEF_THANKS = 'Heavenly Father, thank You for each Prayer Partner on the Shield Team. Thank You for their faithfulness, and for standing with CoreFire.';
 // The usual email words (the server uses the same words if a box is left empty).
@@ -114,7 +114,7 @@ const personalForm = (prayerPick) => `${prayerPick || ''}
   <p class="small muted" style="margin:4px 0 0">If this person is already a Prayer Partner, their saved details are used, and anything new you typed (like an email) is added to their record.</p>
   <details style="margin-top:8px"><summary>▸ Teams for a new person (optional)</summary>
     <label for="psLoc">Location team</label><select id="psLoc">${teamOpts('loc')}</select>
-    <label for="psEnt">Entertainment team</label><select id="psEnt">${teamOpts('ent')}</select>
+    <label for="psEnt">Project team</label><select id="psEnt">${teamOpts('ent')}</select>
     <label for="psPart">Partner team</label><select id="psPart">${teamOpts('part')}</select>
     <label for="psVoc">Vocations</label><select id="psVoc">${teamOpts('voc')}</select></details>
   <p style="margin:14px 0 6px"><strong>How do you want to send it?</strong></p>
@@ -594,7 +594,7 @@ const A = {
       <label for="eEmail">Email address</label><input id="eEmail" type="email" value="${esc(m.email || '')}">
       <label for="ePhone">Phone number (optional, saved for later)</label><input id="ePhone" type="tel" value="${esc(m.phone || '')}">
       <label for="eLoc">Location team</label><select id="eLoc">${opts('loc', m.loc_team)}</select>
-      <label for="eEnt">Entertainment team</label><select id="eEnt">${opts('ent', m.ent_team)}</select>
+      <label for="eEnt">Project team</label><select id="eEnt">${opts('ent', m.ent_team)}</select>
       <label for="ePart">Partner team</label><select id="ePart">${opts('part', m.part_team)}</select>
       <label for="eVoc">Vocations</label><select id="eVoc">${opts('voc', m.voc_team)}</select>
       <label class="row" style="gap:8px;align-items:center;margin-top:14px;font-weight:400"><input type="checkbox" id="ePok" style="width:auto" ${m.parent_ok_at ? 'checked' : ''}> Parent’s OK received (for anyone under 18)${m.parent_ok_at ? ` <span class="small muted">· ${esc(PS.fmtS(m.parent_ok_at))}</span>` : ''}</label>

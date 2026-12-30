@@ -33,7 +33,7 @@
       <label for="jEmail">Email address</label><input id="jEmail" type="email" autocomplete="email" required>
       <p class="muted" style="margin:18px 0 0">Choose any teams you would like to pray with. Each one is optional.</p>
       <label for="jLoc">Location team</label><select id="jLoc"></select>
-      <label for="jEnt">Entertainment team</label><select id="jEnt"></select>
+      <label for="jEnt">Project team</label><select id="jEnt"></select>
       <label for="jPart">Partner team</label><select id="jPart"></select>
       <label for="jVoc">Vocations</label><select id="jVoc"></select>
       <p class="small muted">We use your name and email only to send you prayers. Your name is never shown to other Prayer Partners. No password is needed.</p>
@@ -90,7 +90,7 @@ const SHOW_ALERT_OFFER = false;  // the "Would you like prayers to arrive faster
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const GROUPS = [['loc','Location team'],['ent','Entertainment team'],['part','Partner team'],['voc','Vocations']];
+const GROUPS = [['loc','Location team'],['ent','Project team'],['part','Partner team'],['voc','Vocations']];
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }, del(k){ try { localStorage.removeItem(k); } catch(e){} } };
 
 async function api(action, data = {}){
