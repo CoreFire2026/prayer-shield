@@ -55,7 +55,7 @@
         <button class="sec" data-a="myp">My Prayers from Prayer Partners</button>
         <button class="sec" data-a="feedback">Feedback from Prayer Partners</button>
       <button class="sec" data-a="reports">Reports by Team</button>
-      <button class="sec" data-a="message">Message a Team or Everyone</button>
+      <button class="sec" data-a="message">Message Teams or Everyone</button>
       <button class="sec" data-a="invite">Invite Links and QR Codes</button>
       <button class="sec" data-a="members">Members</button>
       <button class="sec" data-a="teams">Teams</button>
@@ -516,19 +516,40 @@ const A = {
   },
   async message(){
     await loadTeams();
-    const subj = () => { const v = $('#mT').value; return v === 'all' ? 'News for the Shield Team' : `News for the ${$('#mT').selectedOptions[0].text} team`; };
-    page(`<h2>Message a Team or Everyone</h2><p class="muted">Send an email update to one team, or to everyone. Updates are not prayers, so opening them does not count as praying.</p>
-      <label for="mT">Send to</label><select id="mT"><option value="all">Everyone on the Shield Team</option>${allTeamOpts()}</select>
+    // Everyone, or tick as many teams as you like; someone on two chosen teams gets it once.
+    page(`<h2>Message Teams or Everyone</h2><p class="muted">Send an email update to everyone, or to the teams you choose. Updates are not prayers, so opening them does not count as praying.</p>
+      <label>Send to</label>
+      <label class="row" style="gap:10px;align-items:center;font-weight:400"><input type="radio" name="mWho" value="all" checked style="width:auto"> Everyone on the Shield Team</label>
+      <label class="row" style="gap:10px;align-items:center;font-weight:400"><input type="radio" name="mWho" value="teams" style="width:auto"> Only the teams I choose</label>
+      <div id="mTeams" class="hide" style="margin:8px 0 0 8px">${GROUPS.map(([g,l]) => teams.some(t => t.grp === g) ? `<p class="small" style="margin:12px 0 4px"><strong>${l}</strong></p>${teams.filter(t => t.grp === g).map(t => `<label class="row" style="gap:10px;align-items:center;font-weight:400;margin:4px 0"><input type="checkbox" value="${t.id}" data-n="${esc(t.name)}" style="width:auto"> ${esc(t.name)}</label>`).join('')}` : '').join('')}</div>
+      <p id="mCount" class="small" style="margin:12px 0 0"></p>
       <label for="mSubj">Subject line</label><input id="mSubj" maxlength="150">
       <label for="mBody">Your update</label><textarea id="mBody" placeholder="Example: Great news from Memphis this week..."></textarea>
       <button class="pri" id="mSend" style="margin-top:16px">Send</button><div id="mOut"></div>`);
-    let edited = false; $('#mSubj').value = subj();
+    const all = () => document.querySelector('input[name="mWho"]:checked').value === 'all';
+    const picked = () => [...document.querySelectorAll('#mTeams input:checked')];
+    const subj = () => { if (all()) return 'News for the Shield Team'; const n = picked().map(x => x.dataset.n);
+      return !n.length ? '' : `News for the ${n.length === 1 ? n[0] : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]} team${n.length > 1 ? 's' : ''}`; };
+    let edited = false, ask = 0;
+    const refresh = async () => {
+      $('#mTeams').classList.toggle('hide', all());
+      if (!edited) $('#mSubj').value = subj();
+      $('#mSend').dataset.sure = ''; $('#mSend').textContent = 'Send';
+      const ids = picked().map(x => Number(x.value));
+      if (!all() && !ids.length){ $('#mCount').textContent = 'Choose at least one team.'; return; }
+      const mine = ++ask;
+      try { const r = await api('admin_message', {teams: all() ? 'all' : ids, count_only: true});
+        if (mine === ask) $('#mCount').innerHTML = `This will go to <strong>${r.count}</strong> ${r.count === 1 ? 'Prayer Partner' : 'Prayer Partners'}.`; } catch(e){}
+    };
+    document.querySelectorAll('input[name="mWho"], #mTeams input').forEach(x => x.onchange = refresh);
     $('#mSubj').oninput = () => edited = true;
-    $('#mT').onchange = () => { if (!edited) $('#mSubj').value = subj(); };
+    refresh();
     $('#mSend').onclick = async () => {
+      const ids = picked().map(x => Number(x.value));
+      if (!all() && !ids.length) return fail($('#mOut'), new Error('Please choose at least one team.'));
       if (!$('#mSend').dataset.sure){ $('#mSend').dataset.sure = 1; $('#mSend').textContent = 'Tap again to send'; return; }
       $('#mSend').disabled = true;
-      try { const r = await api('admin_message', {team:$('#mT').value, subject:$('#mSubj').value, body:$('#mBody').value}); $('#mOut').innerHTML = `<div class="msg" style="margin-top:14px">Sent to ${r.sent} ${r.sent === 1 ? 'Prayer Partner' : 'Prayer Partners'}.</div>`; }
+      try { const r = await api('admin_message', {teams: all() ? 'all' : ids, subject:$('#mSubj').value, body:$('#mBody').value}); $('#mOut').innerHTML = `<div class="msg" style="margin-top:14px">Sent to ${r.sent} ${r.sent === 1 ? 'Prayer Partner' : 'Prayer Partners'}.</div>`; }
       catch(e){ fail($('#mOut'), e); $('#mSend').disabled = false; }
     };
   },
