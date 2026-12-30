@@ -92,7 +92,7 @@ async function emailLink(m: { key: string; name: string; email: string }, welcom
   const html = emailHtml({
     heading: welcome ? "Welcome to the Shield Team" : "Your Prayer Shield link",
     text: welcome
-      ? "Thank you for agreeing to pray for CoreFire. About once a week, you will receive a short prayer by email. Simply open it.<br><br>This button is your personal link to Prayer Shield. Keep this email in case you ever need it on a new phone."
+      ? "Thank you for praying for CoreFire. About once a week, you will receive a short prayer by email. Simply open it.<br><br>This button is your personal link to Prayer Shield. Keep this email in case you ever need it on a new phone."
       : "Here is your personal link to Prayer Shield. Tap the button on the phone or computer where you would like to read the prayers.",
     button: "Open Prayer Shield",
     link: "{{ params.link }}",
@@ -364,7 +364,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-28 vocations" }; },
+  async ping() { return { ok: true, version: "2026-12-29 thank you for praying" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
