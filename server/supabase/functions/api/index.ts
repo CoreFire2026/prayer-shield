@@ -364,7 +364,7 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { key: m.key, name: m.name };
   },
 
-  async ping() { return { ok: true, version: "2026-12-29 thank you for praying" }; },
+  async ping() { return { ok: true, version: "2026-12-30 message several teams" }; },
 
   async resend(b) {
     const email = clean(b.email, 120).toLowerCase();
@@ -1105,21 +1105,23 @@ const actions: Record<string, (b: Record<string, unknown>) => Promise<unknown>> 
     return { ok: true };
   },
 
+  // An email update (not a prayer) to everyone, or to one or more teams. Someone on two of the
+  // chosen teams receives it once. With count_only, it only says how many people would receive it.
   async admin_message(b) {
     await requireAdmin(b.token);
+    const everyone = b.team === "all" || b.teams === "all";
+    const ids: number[] = everyone ? [] : Array.isArray(b.teams) ? b.teams.map(Number).filter((x: number) => x > 0) : [Number(b.team)].filter((x) => x > 0);
+    if (!everyone && !ids.length) throw new Oops("Please choose at least one team.");
+    const ms = everyone
+      ? await sql`select key, name, email from members where left_at is null and email is not null`
+      : await sql`select key, name, email from members where left_at is null and email is not null
+          and (loc_team = any(${ids}::int[]) or ent_team = any(${ids}::int[]) or part_team = any(${ids}::int[]) or voc_team = any(${ids}::int[]))`;
+    if (b.count_only) return { count: ms.length };
     const text = cleanText(b.body, 4000);
     if (!text) throw new Oops("Please type your update.");
-    const everyone = b.team === "all";
-    let ms, name = "Shield Team";
-    if (everyone) ms = await sql`select key, name, email from members where left_at is null and email is not null`;
-    else {
-      const tid = Number(b.team);
-      const [t] = await sql`select name from teams where id = ${tid}`;
-      if (!t) throw new Oops("That team was not found.");
-      name = t.name;
-      ms = await sql`select key, name, email from members where left_at is null and email is not null and (loc_team = ${tid} or ent_team = ${tid} or part_team = ${tid} or voc_team = ${tid})`;
-    }
-    const subject = clean(b.subject, 150) || (everyone ? "News for the Shield Team" : `News for the ${name} team`);
+    const names = everyone ? [] : (await sql`select name from teams where id = any(${ids}::int[]) order by lower(name)`).map((t) => t.name as string);
+    const list = names.length <= 1 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+    const subject = clean(b.subject, 150) || (everyone ? "News for the Shield Team" : `News for the ${list} team${names.length > 1 ? "s" : ""}`);
     const html = emailHtml({
       heading: esc(subject),
       text: esc(text).replace(/\n/g, "<br>"),
