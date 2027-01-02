@@ -79,14 +79,15 @@ PS.plItem = x => { const n = x.entries.length;
   return `<li><button data-id="${x.id}" class="prow">${impDot(x.imp)}<span class="pcol"><span class="clamp2 ptl">${esc(PS.title(x))}</span>
   <span class="meta"><span>${esc(fmtL(x.newKey || x.date))}</span><span>· ${plural(n, 'entry', 'entries')}</span>${x.answered ? `<span>· ${x.answered} answered</span>` : ''}</span></span></button></li>`; };
 
-// "The story of this prayer" box: the top five entries in the chosen order.
+// "History of this prayer" box: the top entries in the chosen order (four for Prayer Partners, five in the admin).
+// Prayer Partners see the date and the number of updates; the Good news / Update label shows when they open the entry.
 PS.storyHTML = (p, order, admin) => {
-  const list = PS.sortBy(p.entries, order);
-  return `<div class="storyhd"><h3>The story of this prayer</h3><span class="muted small">${plural(list.length, 'entry', 'entries')}</span></div>
+  const list = PS.sortBy(p.entries, order), n = admin ? 5 : 4;
+  return `<div class="storyhd"><h3>History of this prayer</h3><span class="muted small">${plural(list.length, 'entry', 'entries')}</span></div>
     ${PS.chips(order, 'data-o')}
     ${admin ? `<button class="pri" data-add="1" style="width:100%;margin:6px 0 4px">+ Add an entry</button>` : ''}
-    <ul class="ents">${list.slice(0, 5).map(e => `<li><button data-e="${e.id}">${impDot(e.imp)}<span class="et"><span class="l1">${esc(fmtD(e.date, e.prec))} · ${PS.KIND[e.kind]}${e.updates.length ? ` · ${plural(e.updates.length, 'update', 'updates')}` : ''}${admin && !e.share ? ' · 🔒' : ''}</span><span class="l2">${e.status && e.status !== 'same' ? `<span class="dot d-${e.status}" title="${PS.STATUS[e.status]}"></span>` : ''}${esc(e.what.split('\n')[0])}</span></span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">No entries yet.</li>'}</ul>
-    ${list.length > 5 ? `<button class="sec" data-all="1" style="width:100%;margin-top:8px">See all ${list.length} entries</button>` : ''}`;
+    <ul class="ents">${list.slice(0, n).map(e => `<li><button data-e="${e.id}">${impDot(e.imp)}<span class="et"><span class="l1">${esc(fmtD(e.date, e.prec))}${admin ? ` · ${PS.KIND[e.kind]}` : ''}${e.updates.length ? ` · ${plural(e.updates.length, 'update', 'updates')}` : ''}${admin && !e.share ? ' · 🔒' : ''}</span><span class="l2">${e.status && e.status !== 'same' ? `<span class="dot d-${e.status}" title="${PS.STATUS[e.status]}"></span>` : ''}${esc(e.what.split('\n')[0])}</span></span></button></li>`).join('') || '<li class="muted" style="padding:12px 0">No entries yet.</li>'}</ul>
+    ${list.length > n ? `<button class="sec" data-all="1" style="width:100%;margin-top:8px">See all ${list.length} entries</button>` : ''}`;
 };
 
 // The updates inside one entry. Long lists show the two most recent first, with a button for the earlier ones.

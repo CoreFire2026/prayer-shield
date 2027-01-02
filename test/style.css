@@ -67,6 +67,7 @@ textarea{min-height:160px}
 .navrow{display:flex;gap:8px;margin-top:16px}
 .navrow button{flex:1 1 auto;padding:10px 8px;white-space:nowrap;font-size:17px}
 .clamp2{display:block;max-height:2.9em;overflow:hidden}
+.clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .req{font:700 21px/1.4 Inter,sans-serif;margin:8px 0}
 .req3{font-weight:700;border-left:4px solid var(--red);padding-left:12px}
 .storyhd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}

@@ -58,10 +58,10 @@
       <article class="card prayer rb" id="prayerCard"></article>
       <div class="card rb" id="storyCard"></div>
       <div class="card hide" id="faithCard"></div><!-- faithfulness line: hidden for now, may return lower on the page -->
-      <div class="card" id="progressCard"></div>
-      <div class="card soon"><h3>Help us test the Bible Questions</h3>
-        <p>For decades, thousands of young people have answered these questions with pen and paper. Now you can test them digitally. Answer a question, or leave a suggestion. Your feedback is appreciated.</p>
+      <div class="card soon"><h3>Help us finalize the 12 Bible Questions</h3>
+        <p>Young people around the world will answer these questions through CoreFire’s online mentoring, and any ministry will be able to use it for free. Once they are in use, changing them will be hard. Now is the time to get them right. Answer a question, or suggest a change.</p>
         <button class="pri" id="bqOpen" style="width:100%">Open the 12 Questions</button></div>
+      <div class="card" id="progressCard"></div>
       <div class="grid2" style="margin-bottom:40px">
         <button class="pri" id="mpBtn">🙏 My Prayers: try it yourself</button>
         <button class="sec" data-page="bible">Bible Questions and Crew Challenges</button>
@@ -114,6 +114,7 @@ if (location.search) history.replaceState(null, '', location.pathname);
 let key = store.get('ps_key');
 
 let data = null, current = null;
+let prayerOpen = false;                      // the newest prayer starts short; “Read the full prayer” opens it
 let storyOrder = 'imp', listOrder = 'top';   // each box keeps its own choice; the progress box starts with Coach Ty's Top 5
 let backTo = null;                           // where the top Back button goes
 // When the questions were opened from the button in a prayer entry, Back returns to that entry.
@@ -159,9 +160,13 @@ function renderMember(){
   $('#prayerCard').innerHTML = `
     ${p.title ? `<p class="ptitle">${esc(p.title)}</p>` : ''}
     <div class="when">${esc(PS.fmt(p.date))}${isLatest ? ' · Newest prayer' : ''}</div>
-    ${isLatest ? PS.prayerBody(p, PS.reqExtra(p)) : `<p class="req">${esc(p.request)}</p>${PS.reqExtra(p)}`}
+    ${!isLatest ? `<p class="req">${esc(p.request)}</p>${PS.reqExtra(p)}`
+      : prayerOpen ? PS.prayerBody(p, PS.reqExtra(p)) + `<button class="linkb" id="prLess">Show less ↑</button>`
+      : `<p class="req3 clamp3">${esc(p.request)}</p>${PS.reqExtra(p)}<button class="pri" id="prMore" style="width:100%;margin-top:4px">🙏 Read the full prayer</button>`}
     ${SHOW_COUNTS ? `<div class="thanks">You are one of ${p.prayed + (p.opened ? 0 : 1)} Prayer Partners who have prayed for this so far.</div>` : ''}`;
   recordOpen(p);
+  if ($('#prMore')) $('#prMore').onclick = () => { prayerOpen = true; renderMember(); };
+  if ($('#prLess')) $('#prLess').onclick = () => { prayerOpen = false; renderMember(); $('#prayerCard').scrollIntoView(); };
   $('#storyCard').innerHTML = PS.storyHTML(p, storyOrder, false);
   $('#storyCard').querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const y = window.scrollY; storyOrder = b.dataset.o; renderMember(); window.scrollTo(0, y); });
   $('#storyCard').querySelectorAll('[data-e]').forEach(b => b.onclick = () => fullList(Number(b.dataset.e)));
